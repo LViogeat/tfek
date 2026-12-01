@@ -70,8 +70,11 @@
           <p class="muted ion-padding-horizontal nudge">
             <ion-icon :icon="informationCircleOutline" />
             <router-link to="/login">Créer un compte</router-link>
+            <a href="#" class="erase" @click.prevent="eraseAnswers">Effacer</a>
           </p>
         </template>
+
+        <LegalLinks />
       </div>
 
       <ion-fab v-if="isRegistered" slot="fixed" vertical="bottom" horizontal="end">
@@ -92,6 +95,8 @@ import {
 } from '@ionic/vue'
 import { addOutline, personCircleOutline, informationCircleOutline, peopleOutline } from 'ionicons/icons'
 import EventListItem from '@/components/EventListItem.vue'
+import LegalLinks from '@/components/LegalLinks.vue'
+import { confirmDeleteAccount } from '@/lib/account'
 import { currentUser, isRegistered, mergedVersion } from '@/lib/auth'
 import { listInvitations, listOrganized, type EventRow, type Invitation } from '@/lib/events'
 import { listFriends } from '@/lib/friends'
@@ -158,6 +163,21 @@ async function refresh(ev: CustomEvent) {
   ;(ev.target as HTMLIonRefresherElement).complete()
 }
 
+// Invité sans compte : efface ses réponses (et son identifiant anonyme) de tfek
+async function eraseAnswers() {
+  try {
+    await confirmDeleteAccount({ header: 'Effacer tes réponses ?', confirm: 'Effacer' })
+  } catch (e) {
+    const t = await toastController.create({
+      message: `Tes réponses n’ont pas pu être effacées : ${(e as Error).message}`,
+      color: 'danger',
+      duration: 3000,
+      position: 'top',
+    })
+    await t.present()
+  }
+}
+
 onIonViewWillEnter(load)
 // Autre compte (connexion, déconnexion) : on rechoisit l'onglet de départ
 watch(
@@ -217,6 +237,10 @@ watch(mergedVersion, load)
 }
 .segment-placeholder {
   height: 33px;
+}
+.erase {
+  margin-left: auto;
+  color: var(--tfek-muted);
 }
 .nudge {
   display: flex;

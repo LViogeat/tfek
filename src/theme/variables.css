@@ -169,3 +169,8 @@ ion-segment-button {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Bouton « Supprimer » des confirmations, en rouge */
+ion-alert .alert-button-role-destructive {
+  color: var(--ion-color-danger);
+}
