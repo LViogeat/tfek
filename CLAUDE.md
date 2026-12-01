@@ -41,7 +41,8 @@ deploy/                                mise en ligne sur le VPS (docker compose,
   Caddyfile / Dockerfile               passerelle (app, /auth/v1, /rest/v1, robots) et images web / preview
   preview/server.ts                    l'aperçu du lien en Node (même logique que api/)
 supabase/
-  migrations/20261121000000_init.sql   TOUT le schéma : tables, RLS, fonctions RPC, droits
+  migrations/20261121000000_init.sql   le schéma de départ : tables, RLS, fonctions RPC, droits
+  migrations/20261201000000_rgpd.sql   RGPD : delete_my_account, export_my_data, apply_retention (pg_cron)
   seed.sql                             comptes + events de test (local uniquement)
   templates/                           e-mails de connexion FR (code {{ .Token }} + lien)
   config.toml                          anonymes activés, confirmations désactivées, URLs :5173
@@ -54,16 +55,19 @@ src/
   lib/friends.ts                       amis : lien d'ami, demandes, suggestions, inviter des amis
   lib/appUrl.ts                        origine publique (VITE_PUBLIC_URL, obligatoire en natif)
   lib/share.ts / shareSheet.ts         textes pré-rédigés + feuille WhatsApp / SMS / natif / copier
-  lib/ics.ts                           export agenda (RFC 5545 ; partage de fichier en natif)
+  lib/ics.ts                           export agenda (RFC 5545)
+  lib/download.ts                      enregistrer un fichier (lien web, partage de fichier en natif)
+  lib/account.ts                       supprimer son compte (confirmation en deux temps), télécharger ses données
+  lib/legal.ts                         éditeur, contact, hébergeur des pages légales
   lib/draft.ts                         brouillon d'event (localStorage) pendant la connexion, avec un draftId
   lib/pendingShare.ts                  info à faire partager en revenant du formulaire (changement, annulation)
   lib/redirect.ts                      safeRedirect : chemin de retour après connexion, limité à l'app
   lib/linkPreview.ts                   empreinte de l'aperçu, partagée entre l'app (?r=) et api/
   lib/themes.ts                        thèmes des billets (doit rester aligné avec la contrainte events.theme)
   lib/format.ts                        dates en français, prénoms, `changeSummary` (texte des changements), décalage de semaines
-  views/                               HomePage, EventPage, EventFormPage, LoginPage, AccountPage, FriendsPage, FriendLinkPage
+  views/                               HomePage, EventPage, EventFormPage, LoginPage, AccountPage, FriendsPage, FriendLinkPage, PrivacyPage, LegalNoticePage
   theme/variables.css                  thème sombre global, polices, tokens du style billet
-  components/                          EventTicket (+ TfekStamp), RsvpBar (réponse fixée en bas, « C'est toi ? », + Confetti), GuestList (+ « Pas encore répondu »), EventListItem, RsvpBadge
+  components/                          EventTicket (+ TfekStamp), RsvpBar (réponse fixée en bas, « C'est toi ? », + Confetti), GuestList (+ « Pas encore répondu »), EventListItem, RsvpBadge, LegalLinks (pied de page Confidentialité · Mentions légales)
 tests/
   db.test.ts                           intégration sur la base locale (règles d'accès, fusion, slugs, aperçu)
   preview.test.ts                      unitaires de l'aperçu du lien et du lien partagé
@@ -71,7 +75,7 @@ tests/
   e2e/smoke.cjs                        parcours complets dans Chromium (iPhone simulé)
 ```
 
-Routes : `/` accueil · `/new` création · `/e/:slug` event · `/e/:slug/edit` édition · `/login?redirect=…&reason=publish` · `/account` · `/amis` · `/ami/:code` (lien d'ami, `?add=1` au retour de connexion).
+Routes : `/` accueil · `/new` création · `/e/:slug` event · `/e/:slug/edit` édition · `/login?redirect=…&reason=publish` · `/account` · `/amis` · `/ami/:code` (lien d'ami, `?add=1` au retour de connexion) · `/confidentialite` · `/mentions-legales`.
 
 ## Modèle de données et sécurité
 
@@ -89,6 +93,7 @@ Tables : `profiles` (créé par trigger pour chaque utilisateur, anonyme compris
 - **Créer un event** : policy `is_registered()` (session non anonyme). Modifier, supprimer ou publier une annonce : organisateur uniquement (`is_event_organizer`).
 - **Visibilité des réponses** : trois niveaux dans le formulaire (« Qui voit les réponses »), stockés dans `show_guest_list` et `show_counts` (contrainte : la liste implique le nombre). Sans `show_counts`, `get_event` renvoie `counts: null` aux invités. Le même réglage s'applique à l'aperçu du lien.
 - **Lecture directe autorisée** : l'organisateur voit ses events et leurs réponses ; un utilisateur voit ses réponses et les events auxquels il a répondu (pour « Invitations »). ⚠️ Un invité peut donc *lire* la ligne d'un event auquel il a répondu : toute requête « réservée à l'organisateur » doit filtrer sur `organizer_id` (voir `getEventForEdit`).
+- **RGPD** (registre : [`docs/RGPD.md`](docs/RGPD.md)) : `delete_my_account()` supprime la ligne `auth.users` (cascades ; aussi pour un invité anonyme, « Effacer » sur l'accueil), `export_my_data()` ne renvoie que ses propres données (pas les réponses des autres à ses évènements). `apply_retention(p_now)` (service_role seulement) tourne chaque nuit par `pg_cron` : évènements 24 mois après leur date, comptes anonymes 6 mois après leur dernier évènement (30 jours sans réponse), jetons expirés. Les comptes inscrits inactifs attendent le chantier 7 (e-mail d'avertissement). **Toute nouvelle table liée à un `user_id` passe dans ces fonctions.**
 - **Slugs** : `generate_slug()` sur 10 caractères, alphabet sans ambiguïté, tirage uniforme (rejet des octets biaisés).
 
 ### Parcours d'authentification
@@ -118,7 +123,7 @@ Tables : `profiles` (créé par trigger pour chaque utilisateur, anonyme compris
 - Les erreurs dans les `handler` d'`alertController` sont avalées : mets-y toujours `try/catch` avec un toast.
 - Les attributs `label` d'`ion-input` sont des propriétés, pas des attributs DOM : dans les tests, cible les `placeholder`.
 - Après un changement de schéma : `npm run db:reset` puis `npm run db:types`.
-- **Migrations** : rien n'est encore déployé, donc `…_init.sql` peut encore être modifié directement. **Dès le premier déploiement**, ne plus jamais le toucher : créer une nouvelle migration (`npx supabase migration new <nom>`).
+- **Migrations** : ne plus toucher `…_init.sql` (mise en ligne préparée) : chaque changement de schéma est une nouvelle migration (`npx supabase migration new <nom>`), comme `…_rgpd.sql`.
 
 ## Dev local
 
@@ -146,7 +151,7 @@ Le premier `supabase start` télécharge les images (quelques minutes). Si un `d
 
 ```bash
 npm run typecheck
-npm run db:reset && npm test        # 73 tests, base locale requise
+npm run db:reset && npm test        # 79 tests, base locale requise
 npm run db:reset && npm run e2e     # serveur dev lancé ; captures dans tests/e2e/shots/
 npm run build
 ```
@@ -162,5 +167,5 @@ MVP v0.1 fonctionnel en local, design « billet chic » terminé et fusionné da
 - Aperçu riche du lien et réglage « Qui voit les réponses » codés (fonctions Vercel dans `api/`), à vérifier sur téléphone après la mise en ligne.
 - **Mise en ligne choisie : le VPS Hostinger** (à côté de sweet-waters et du SIRH), `deploy/`, sur `tfek.govetia.com`. Connexion des organisateurs par e-mail et mot de passe, sans e-mail envoyé (`VITE_AUTH_MODE=password`) ; Brevo plus tard pour le code.
 - **Prochaine étape : mise en ligne de test** pour essayer l'app sur téléphone. Tout est préparé dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md) (deux options : Claude fait tout par API avec des jetons, ou pas-à-pas manuel ; `vercel.json` déjà en place). Une première tentative a échoué sur un mauvais jeton Supabase, voir le document.
-- Chantiers 2 à 4 de [`docs/SPECS.md`](docs/SPECS.md) faits (dupliquer, relancer les « peut-être », prévenir des changements).
-- Ensuite : les chantiers 5 à 11 de [`docs/SPECS.md`](docs/SPECS.md), dans l'ordre de la [feuille de route](docs/PRODUIT.md#feuille-de-route).
+- Chantiers 2 à 5 de [`docs/SPECS.md`](docs/SPECS.md) faits (dupliquer, relancer les « peut-être », prévenir des changements, socle RGPD). Pour le RGPD restent : le lieu du centre de données Hostinger à confirmer (`src/lib/legal.ts`), les DPA des sous-traitants, la relecture par un juriste.
+- Ensuite : les chantiers 6 à 11 de [`docs/SPECS.md`](docs/SPECS.md), dans l'ordre de la [feuille de route](docs/PRODUIT.md#feuille-de-route).

@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js'
 import { supabase } from './supabase'
 import { publicUrl } from './appUrl'
 
-const MERGE_TOKEN_KEY = 'tfek.mergeToken'
+export const MERGE_TOKEN_KEY = 'tfek.mergeToken'
 
 const state = reactive({
   ready: false,

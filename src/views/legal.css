@@ -1,0 +1,46 @@
+/* Pages Confidentialité et Mentions légales */
+.legal h1 {
+  font-size: 2.2rem;
+  line-height: 1.05;
+  margin: 12px 0 4px;
+}
+.legal h2 {
+  font-family: var(--tfek-font-display);
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  margin: 28px 0 8px;
+}
+.legal p,
+.legal li,
+.legal td,
+.legal th {
+  line-height: 1.5;
+  color: var(--tfek-text);
+}
+.legal ul {
+  padding-left: 20px;
+}
+.legal li + li {
+  margin-top: 6px;
+}
+.legal a {
+  color: var(--t-accent);
+}
+.legal table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.legal th,
+.legal td {
+  text-align: left;
+  vertical-align: top;
+  padding: 10px 0;
+  border-top: 1px solid var(--tfek-line);
+  font-size: 0.95rem;
+}
+.legal th {
+  font-weight: 600;
+  padding-right: 12px;
+  width: 50%;
+}

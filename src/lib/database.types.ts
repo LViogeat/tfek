@@ -154,6 +154,9 @@ isOneToOne: false
 "add_invitees":
 { Args: { "p_names": (string)[],"p_slug": string }; Returns: number
                            },
+"apply_retention":
+{ Args: { "p_now"?: string }; Returns: Json
+                           },
 "are_friends":
 { Args: { "p_a": string,"p_b": string }; Returns: boolean
                            },
@@ -162,6 +165,12 @@ isOneToOne: false
                            },
 "create_merge_token":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"delete_my_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"export_my_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
                            },
 "friend_state":
 { Args: { "p_other": string }; Returns: string

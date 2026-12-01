@@ -2,6 +2,7 @@
  * Tests d'intégration sur la base Supabase locale.
  * Prérequis : `npm run db:start` puis `npm run db:reset` (charge seed.sql).
  */
+import { execSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from '../src/lib/database.types'
@@ -596,5 +597,152 @@ describe('identifiants aléatoires', () => {
     expect(ratio).toBeGreaterThan(0.85)
     expect(ratio).toBeLessThan(1.15)
     await orga.from('events').delete().in('id', data!.map((r) => r.id))
+  })
+})
+
+describe('RGPD : suppression, export, conservation', () => {
+  // Clé de service de la base locale (pas écrite ici : lue dans `supabase status`)
+  const SECRET =
+    process.env.SUPABASE_SECRET_KEY ??
+    execSync('npx supabase status -o env', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).match(
+      /^SECRET_KEY="(.+)"$/m,
+    )![1]!
+  const admin = () =>
+    createClient<Database>(URL, SECRET, { auth: { persistSession: false, autoRefreshToken: false } })
+
+  async function registered(name: string) {
+    const c = client()
+    const email = `${name.normalize('NFD').replace(/[^a-z]/gi, '').toLowerCase()}${Math.random().toString(36).slice(2, 8)}@test.fr`
+    const { data, error } = await c.auth.signUp({ email, password: 'password', options: { data: { display_name: name } } })
+    if (error) throw error
+    return { c, id: data.user!.id, email }
+  }
+  async function newEvent(c: ReturnType<typeof client>, title: string, startsAt: Date) {
+    const { data, error } = await c.from('events').insert({ title, starts_at: startsAt.toISOString() }).select().single()
+    if (error) throw error
+    return data!
+  }
+  const inDays = (d: number) => new Date(Date.now() + d * 86400e3)
+  const exists = async (id: string) => !(await admin().auth.admin.getUserById(id)).error
+
+  it('sans session, rien à supprimer ni à exporter', async () => {
+    expect((await client().rpc('delete_my_account')).error).not.toBeNull()
+    expect((await client().rpc('export_my_data')).error).not.toBeNull()
+  })
+
+  it('un invité sans compte efface ses réponses : le prénom « c’est moi » est libéré', async () => {
+    const orga = await user('orga@test.fr')
+    const ev = await newEvent(orga, 'Pique-nique', inDays(5))
+    await orga.rpc('add_invitees', { p_slug: ev.slug, p_names: ['Zoé'] })
+
+    const g = await guest()
+    const gid = (await g.auth.getUser()).data.user!.id
+    expect((await g.rpc('rsvp', { p_slug: ev.slug, p_status: 'going', p_display_name: 'Zoé' })).error).toBeNull()
+    expect((await orga.rpc('get_event_invitees', { p_slug: ev.slug })).data![0]).toMatchObject({ status: 'going' })
+
+    expect((await g.rpc('delete_my_account')).error).toBeNull()
+    expect(await exists(gid)).toBe(false)
+    expect((await orga.rpc('get_event_guests', { p_slug: ev.slug })).data).toEqual([])
+    expect((await orga.rpc('get_event_invitees', { p_slug: ev.slug })).data![0]).toMatchObject({
+      display_name: 'Zoé',
+      status: null,
+    })
+    await orga.from('events').delete().eq('id', ev.id)
+  })
+
+  it('un compte supprimé emporte ses évènements, ses réponses et ses amitiés', async () => {
+    const u = await registered('Basile')
+    const ev = await newEvent(u.c, 'Crémaillère de Basile', inDays(10))
+    await u.c.from('announcements').insert({ event_id: ev.id, body: 'Interphone en panne' })
+    const g = await guest()
+    await g.rpc('rsvp', { p_slug: ev.slug, p_status: 'going', p_display_name: 'Lina' })
+    await u.c.rpc('rsvp', { p_slug: SLUG, p_status: 'maybe', p_display_name: 'Basile' })
+    expect((await u.c.rpc('add_friend_by_code', { p_code: 'camilleAmi23' })).error).toBeNull()
+
+    expect((await u.c.rpc('delete_my_account')).error).toBeNull()
+
+    expect(await exists(u.id)).toBe(false)
+    expect((await client().rpc('get_event', { p_slug: ev.slug })).data).toBeNull()
+    expect((await client().rpc('get_event_announcements', { p_slug: ev.slug })).data).toEqual([])
+    const camille = await user('orga@test.fr')
+    expect((await camille.rpc('get_event_guests', { p_slug: SLUG })).data!.map((x) => x.display_name)).not.toContain('Basile')
+    expect((await camille.rpc('list_friends')).data!.map((f) => f.user_id)).not.toContain(u.id)
+    // L'invité qui avait répondu garde son compte anonyme
+    expect(await exists((await g.auth.getUser()).data.user!.id)).toBe(true)
+    // Plus moyen de se connecter
+    expect((await client().auth.signInWithPassword({ email: u.email, password: 'password' })).error).not.toBeNull()
+  })
+
+  it('export : ses propres données seulement', async () => {
+    const u = await registered('Maëlle')
+    const ev = await newEvent(u.c, 'Brunch de Maëlle', inDays(3))
+    await u.c.rpc('add_invitees', { p_slug: ev.slug, p_names: ['Hugo'] })
+    await u.c.from('announcements').insert({ event_id: ev.id, body: 'Apportez des croissants' })
+    await u.c.rpc('rsvp', { p_slug: SLUG, p_status: 'going', p_display_name: 'Maëlle' })
+    const g = await guest()
+    await g.rpc('rsvp', { p_slug: ev.slug, p_status: 'going', p_display_name: 'Hugo', p_plus_ones: 1 })
+
+    const { data, error } = await u.c.rpc('export_my_data')
+    expect(error).toBeNull()
+    const d = data as any
+    expect(d.compte).toMatchObject({ email: u.email, sans_compte: false, prenom: 'Maëlle' })
+    expect(d.evenements_organises).toHaveLength(1)
+    expect(d.evenements_organises[0]).toMatchObject({ lien: ev.slug, titre: 'Brunch de Maëlle', prenoms_attendus: ['Hugo'] })
+    expect(d.infos_publiees.map((a: any) => a.texte)).toEqual(['Apportez des croissants'])
+    expect(d.reponses).toEqual([expect.objectContaining({ evenement: SLUG, reponse: 'going', prenom: 'Maëlle' })])
+    // La réponse de l'invité à son évènement ne fait pas partie de ses données
+    expect(JSON.stringify(d)).not.toContain('"accompagnants": 1')
+    expect(d.reponses.some((r: any) => r.evenement === ev.slug)).toBe(false)
+
+    // L'invité anonyme exporte sa réponse, sans rien de l'organisatrice
+    const gd = (await g.rpc('export_my_data')).data as any
+    expect(gd.compte).toMatchObject({ email: null, sans_compte: true })
+    expect(gd.reponses).toEqual([expect.objectContaining({ evenement: ev.slug, c_est_moi: 'Hugo', accompagnants: 1 })])
+    expect(gd.evenements_organises).toEqual([])
+    expect(JSON.stringify(gd)).not.toContain(u.email)
+    expect(JSON.stringify(gd)).not.toContain('croissants')
+
+    await u.c.rpc('delete_my_account')
+  })
+
+  it('la conservation est réservée au serveur', async () => {
+    expect((await (await guest()).rpc('apply_retention')).error).not.toBeNull()
+    expect((await (await user('orga@test.fr')).rpc('apply_retention')).error).not.toBeNull()
+  })
+
+  it('conservation : évènements après 24 mois, comptes anonymes après 6 mois ou 30 jours sans réponse', async () => {
+    const months = (m: number) => new Date(Date.now() - m * 30.5 * 86400e3)
+    const orga = await user('orga@test.fr')
+    const old = await newEvent(orga, 'Vieux pique-nique', months(25))
+    const recent = await newEvent(orga, 'Pique-nique de l’an dernier', months(23))
+    const soon = await newEvent(orga, 'Pique-nique à venir', inDays(20))
+
+    const oldGuest = await guest() // a répondu il y a plus de 6 mois
+    await oldGuest.rpc('rsvp', { p_slug: recent.slug, p_status: 'going', p_display_name: 'Ancien' })
+    const activeGuest = await guest() // a répondu à un évènement à venir
+    await activeGuest.rpc('rsvp', { p_slug: recent.slug, p_status: 'going', p_display_name: 'Fidèle' })
+    await activeGuest.rpc('rsvp', { p_slug: soon.slug, p_status: 'going', p_display_name: 'Fidèle' })
+    const silent = await guest() // jamais répondu
+    const id = async (c: ReturnType<typeof client>) => (await c.auth.getUser()).data.user!.id
+    const [oldId, activeId, silentId] = await Promise.all([id(oldGuest), id(activeGuest), id(silent)])
+
+    const { data, error } = await admin().rpc('apply_retention')
+    expect(error).toBeNull()
+    expect((data as any).evenements).toBeGreaterThanOrEqual(1)
+
+    const ids = (await orga.from('events').select('id').in('id', [old.id, recent.id, soon.id])).data!.map((e) => e.id)
+    expect(ids.sort()).toEqual([recent.id, soon.id].sort())
+    expect(await exists(oldId)).toBe(false)
+    expect(await exists(activeId)).toBe(true)
+    expect(await exists(silentId)).toBe(true)
+    // Les comptes inscrits ne sont pas concernés
+    expect((await user('invite@test.fr')).auth).toBeTruthy()
+
+    // 31 jours plus tard, le compte anonyme sans réponse est supprimé
+    await admin().rpc('apply_retention', { p_now: inDays(31).toISOString() })
+    expect(await exists(silentId)).toBe(false)
+    expect(await exists(activeId)).toBe(true)
+
+    await orga.from('events').delete().in('id', [recent.id, soon.id])
   })
 })

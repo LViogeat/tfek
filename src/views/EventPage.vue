@@ -151,9 +151,9 @@
           </ion-button>
         </div>
 
-        <div class="footer muted">
-          <router-link to="/new">Crée ton évènement avec tfek</router-link>
-        </div>
+        <LegalLinks>
+          <router-link to="/new" class="create-link">Crée ton évènement avec tfek</router-link>
+        </LegalLinks>
       </div>
     </ion-content>
 
@@ -191,6 +191,7 @@ import {
 import EventTicket from '@/components/EventTicket.vue'
 import RsvpBar from '@/components/RsvpBar.vue'
 import GuestList from '@/components/GuestList.vue'
+import LegalLinks from '@/components/LegalLinks.vue'
 import { currentUser, isRegistered, mergedVersion } from '@/lib/auth'
 import {
   addInvitees, deleteAnnouncement, deleteInvitee, getAnnouncements, getEvent, getGuests, getInvitees,
@@ -574,12 +575,8 @@ watch([() => currentUser.value?.id, mergedVersion], () => void load())
 .small {
   font-size: 0.85rem;
 }
-.footer {
+.create-link {
+  flex-basis: 100%;
   text-align: center;
-  font-size: 0.85rem;
-  padding: 32px 16px 48px;
-}
-.footer a {
-  color: var(--tfek-muted);
 }
 </style>

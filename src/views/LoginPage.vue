@@ -109,6 +109,8 @@
           <ion-button size="small" fill="outline" @click="devLogin('invite@test.fr')">invite@test.fr</ion-button>
           <p class="small muted">E-mails reçus : <a href="http://127.0.0.1:54324" target="_blank">Mailpit</a></p>
         </div>
+
+        <LegalLinks />
       </div>
     </ion-content>
   </ion-page>
@@ -123,6 +125,7 @@ import {
 } from '@ionic/vue'
 import { logoGoogle } from 'ionicons/icons'
 import { safeRedirect } from '@/lib/redirect'
+import LegalLinks from '@/components/LegalLinks.vue'
 import {
   isRegistered, sendEmailCode, signInOrSignUpWithPassword, signInWithGoogle, signInWithPassword, verifyEmailCode,
 } from '@/lib/auth'

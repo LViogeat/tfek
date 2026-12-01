@@ -11,6 +11,8 @@ const routes: RouteRecordRaw[] = [
   { path: '/account', component: () => import('@/views/AccountPage.vue') },
   { path: '/amis', component: () => import('@/views/FriendsPage.vue') },
   { path: '/ami/:code', component: () => import('@/views/FriendLinkPage.vue'), props: true },
+  { path: '/confidentialite', component: () => import('@/views/PrivacyPage.vue') },
+  { path: '/mentions-legales', component: () => import('@/views/LegalNoticePage.vue') },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ]
 

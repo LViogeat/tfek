@@ -44,7 +44,8 @@ async function emailCode(email) {
     const ctx = await browser.newContext({ ...devices['iPhone 13'] })
     const page = await ctx.newPage()
     page.on('pageerror', (e) => errors.push(String(e)))
-    page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+    // Après « Supprimer mon compte », la déconnexion locale reçoit un 403 attendu (compte déjà effacé)
+    page.on('console', (m) => m.type() === 'error' && !m.location().url.includes('/auth/v1/logout') && errors.push(m.text()))
     return page
   }
   // Ionic garde les pages précédentes dans le DOM (cachées) : on cible la page visible.
@@ -247,6 +248,58 @@ async function emailCode(email) {
   await d.goto(`${BASE}/`)
   await sleep(1500)
   check('brouillon : pas publié automatiquement', (await d.getByText('Brouillon abandonné').count()) === 0)
+
+  // 7. RGPD : pages légales, effacer ses réponses sans compte, télécharger ses données, supprimer son compte
+  const alertButton = (p, text) => p.locator('ion-alert button', { hasText: text })
+  const r = await newPage()
+  await r.goto(`${BASE}/e/rando-vercors`)
+  await r.getByText('Tu viens ?').waitFor()
+  await visible(r, '.legal-links').getByText('Confidentialité').click()
+  await r.waitForURL(/\/confidentialite/)
+  await settled(r)
+  await visible(r, 'h2').filter({ hasText: 'Responsable du traitement' }).waitFor()
+  check('RGPD : page Confidentialité depuis l’évènement', true)
+  await r.screenshot({ path: `${OUT}/7a-confidentialite.png`, fullPage: true })
+  await visible(r, '.legal-links').getByText('Mentions légales').click()
+  await visible(r, 'h2').filter({ hasText: 'Hébergeur' }).waitFor()
+  check('RGPD : page Mentions légales', true)
+
+  await r.goto(`${BASE}/e/rando-vercors`)
+  await r.getByRole('button', { name: /Oui/ }).click()
+  await r.locator('input[autocomplete="given-name"]').fill('Noé')
+  await r.getByRole('button', { name: /Envoyer ma réponse/ }).click()
+  await r.getByText('C’est noté.', { exact: true }).waitFor()
+  await r.goto(`${BASE}/`)
+  await r.getByText('Tes réponses sur cet appareil').waitFor()
+  await visible(r, '.erase').click()
+  await alertButton(r, 'Effacer').click()
+  await r.getByText('Tes réponses sur cet appareil').waitFor({ state: 'detached', timeout: 8000 })
+  check('RGPD : un invité efface ses réponses', true)
+
+  await g.goto(`${BASE}/new`)
+  await g.locator(titleInput).fill('Apéro de Jordan')
+  await button(g, 'Publier l’évènement').click()
+  await g.waitForURL(/\/e\/\w+\?created=1/, { timeout: 10000 })
+  await g.goto(`${BASE}/account`)
+  const [download] = await Promise.all([g.waitForEvent('download'), button(g, 'Télécharger mes données').click()])
+  const exported = JSON.parse(fs.readFileSync(await download.path(), 'utf8'))
+  check(
+    'RGPD : télécharger mes données',
+    download.suggestedFilename() === 'tfek-mes-donnees.json' &&
+      exported.compte.email === email &&
+      exported.evenements_organises[0]?.titre === 'Apéro de Jordan' &&
+      exported.reponses[0]?.evenement === 'anniv-camille',
+  )
+  await visible(g, '.delete-account').click()
+  await alertButton(g, 'Continuer').click()
+  await g.getByText('Ton évènement à venir sera supprimé.').waitFor()
+  await g.screenshot({ path: `${OUT}/7b-supprimer-compte.png` })
+  await alertButton(g, 'Supprimer').click()
+  await g.waitForURL(`${BASE}/`)
+  await button(g, 'Se connecter').first().waitFor()
+  await g.goto(`${BASE}/e/anniv-camille`)
+  await g.getByText('Tu viens ?').waitFor()
+  check('RGPD : compte supprimé, réponse retirée', (await visible(g, '.guests').getByText('Jordan').count()) === 0)
 
   check('aucune erreur JavaScript', errors.length === 0, errors.join(' | '))
 

@@ -13,7 +13,7 @@ hors périmètre. Les libellés entre guillemets sont ceux de l'interface : ils 
 | 2 | [Dupliquer un évènement](#2-dupliquer-un-évènement) — **fait** | S | — |
 | 3 | [Relancer les « peut-être »](#3-relancer-les--peut-être-) — **fait** | S | — |
 | 4 | [Prévenir quand l'heure ou le lieu change](#4-prévenir-quand-lheure-ou-le-lieu-change) — **fait** | S | — |
-| 5 | [Socle RGPD](#5-socle-rgpd) | M | 1 |
+| 5 | [Socle RGPD](#5-socle-rgpd) — **fait** | M | 1 |
 | 6 | [Co-organisateurs](#6-co-organisateurs) | M | — |
 | 7 | [Notifications et rappel la veille](#7-notifications-et-rappel-la-veille) | L | 1, 4 |
 | 8 | [Mur de discussion](#8-mur-de-discussion) | M | 7 (pour vivre) |
@@ -177,8 +177,11 @@ change déjà avec la date (empreinte de l'image).
 
 ## 5. Socle RGPD
 
-**Objectif** : pouvoir dire « conforme au RGPD » sans réserve avant d'ouvrir au public. La suppression de
-compte est obligatoire et manque aujourd'hui.
+**Objectif** : pouvoir dire « conforme au RGPD » sans réserve avant d'ouvrir au public.
+
+> **Fait** (01/12/2026, migration `20261201000000_rgpd.sql`, registre [`RGPD.md`](RGPD.md)). Reportés : la
+> suppression des comptes inscrits inactifs (avec l'e-mail d'avertissement, chantier 7) et le transfert au
+> co-organisateur (chantier 6). L'hébergement est le VPS Hostinger (pas Supabase/Vercel) : la politique le dit.
 
 ### 5.1 Supprimer son compte
 - Page « Mon compte » : bouton « Supprimer mon compte », en bas, discret.

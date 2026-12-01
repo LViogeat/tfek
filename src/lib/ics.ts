@@ -1,4 +1,4 @@
-import { Capacitor } from '@capacitor/core'
+import { downloadFile } from './download'
 
 export interface IcsEvent {
   slug: string
@@ -68,30 +68,6 @@ export function buildIcs(e: IcsEvent): string {
 }
 
 export async function downloadIcs(e: IcsEvent) {
-  const content = buildIcs(e)
-  const filename = `${e.slug}.ics`
-
-  if (Capacitor.isNativePlatform()) {
-    // Les WebViews natives ignorent les liens blob: + download : on écrit le fichier
-    // puis on ouvre la feuille de partage (qui propose l'agenda).
-    const [{ Filesystem, Directory, Encoding }, { Share }] = await Promise.all([
-      import('@capacitor/filesystem'),
-      import('@capacitor/share'),
-    ])
-    const { uri } = await Filesystem.writeFile({
-      path: filename,
-      data: content,
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8,
-    })
-    await Share.share({ title: e.title, files: [uri] })
-    return
-  }
-
-  const blob = new Blob([content], { type: 'text/calendar;charset=utf-8' })
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(blob)
-  a.download = filename
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  // En natif, la feuille de partage propose l'agenda
+  await downloadFile(`${e.slug}.ics`, buildIcs(e), 'text/calendar;charset=utf-8', e.title)
 }
