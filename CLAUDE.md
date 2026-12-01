@@ -147,6 +147,8 @@ npm run db:reset && npm run e2e     # serveur dev lancé ; captures dans tests/e
 npm run build
 ```
 
+Les mêmes vérifications tournent sur GitHub Actions (`.github/workflows/ci.yml`) à chaque pull request et sur `main` ; en cas d'échec e2e, les captures sont dans l'artefact `captures-e2e`.
+
 `npm test` et `npm run e2e` modifient la base : fais un `db:reset` avant chaque e2e pour avoir des compteurs propres.
 
 ## État actuel
