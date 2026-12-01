@@ -268,7 +268,11 @@ async function emailCode(email) {
   }, title)
   const t2 = await ctx2.newPage()
   await Promise.all([t1.goto(`${BASE}/new?publish=1`), t2.goto(`${BASE}/new?publish=1`)])
-  await Promise.all([t1.waitForURL(/\/e\/\w+\?created=1/), t2.waitForURL(/\/e\/\w+\?created=1/)])
+  // Selon l'ordre de lecture du brouillon, le second onglet publie aussi (et retrouve le même
+  // évènement) ou reste sur le formulaire : on attend qu'au moins un onglet ait publié, puis l'autre.
+  const created = /\/e\/\w+\?created=1/
+  await Promise.any([t1.waitForURL(created), t2.waitForURL(created)])
+  await sleep(3000)
   await t1.goto(`${BASE}/`)
   await sleep(1500)
   const copies = await t1.getByText(title).count()
