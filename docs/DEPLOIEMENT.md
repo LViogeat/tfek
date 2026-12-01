@@ -26,6 +26,17 @@ connectent avec e-mail et mot de passe (le compte est créé à la première con
 Pas de « mot de passe oublié » : le réinitialiser à la main (voir plus bas). Plus tard, Brevo (gratuit) :
 remplir `SMTP_*` dans `deploy/.env`, passer `AUTH_MODE=code`, reconstruire `web`.
 
+### En une commande
+
+Depuis le terminal du VPS (hPanel → VPS → Terminal, utilisable sur téléphone), une fois le DNS ajouté (étape 2) :
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/LViogeat/tfek/main/deploy/installer-vps.sh | bash
+```
+
+Le script fait les étapes 1, 3 et 4 ci-dessous, garde une copie de `compose.sirh.yaml` et s'arrête sans rien
+toucher à sweet-waters si ce fichier n'a pas la forme attendue. Relancé, il met à jour.
+
 ### 1. Le serveur
 
 ```bash
