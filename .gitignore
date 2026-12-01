@@ -10,3 +10,4 @@ dev-dist
 supabase/.branches
 supabase/.temp
 tests/e2e/shots
+deploy/.env

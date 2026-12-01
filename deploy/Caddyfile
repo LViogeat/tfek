@@ -1,0 +1,56 @@
+# Passerelle de tfek sur le VPS : une seule origine pour l'app, l'API Supabase et l'aperçu du lien.
+# Le Caddy déjà en place (sweet-waters) termine le HTTPS et renvoie tfek.govetia.com ici.
+{
+	auto_https off
+	admin off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+:80 {
+	encode gzip
+
+	# API Supabase, aux mêmes chemins que Supabase cloud
+	handle_path /auth/v1/* {
+		reverse_proxy auth:9999
+	}
+	handle_path /rest/v1/* {
+		reverse_proxy rest:3000
+	}
+
+	# Modèles d'e-mails lus par GoTrue (réseau interne seulement en pratique)
+	handle /email/* {
+		root * /srv
+		file_server
+	}
+
+	# Robots des messageries : balises Open Graph (même liste que vercel.json)
+	@robot {
+		path_regexp ^/e/[^/]+$
+		header_regexp User-Agent (WhatsApp|facebookexternalhit|Facebot|meta-externalagent|Twitterbot|Slackbot|TelegramBot|Discordbot|LinkedInBot|SkypeUriPreview|Applebot|Embedly|redditbot|Pinterest|Mastodon|Iframely|vkShare|Google-InspectionTool)
+	}
+	handle @robot {
+		reverse_proxy preview:3000
+	}
+	handle /og/* {
+		reverse_proxy preview:3000
+	}
+
+	# L'app (PWA) : toute route inconnue sert index.html
+	handle {
+		root * /srv/app
+		@immuable path /assets/*
+		header @immuable Cache-Control "public, max-age=31536000, immutable"
+		@frais path /index.html /sw.js /manifest.webmanifest /registerSW.js
+		header @frais Cache-Control "no-cache"
+		try_files {path} /index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

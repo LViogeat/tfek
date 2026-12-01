@@ -13,7 +13,39 @@
       <div class="page-narrow">
         <h1 class="disp">{{ headline }}</h1>
 
-        <template v-if="step === 'email'">
+        <form v-if="passwordMode" @submit.prevent="passwordLogin">
+          <ion-list inset class="no-margin-x">
+            <ion-item>
+              <ion-input
+                v-model="email"
+                type="email"
+                label="E-mail"
+                label-placement="stacked"
+                placeholder="toi@exemple.fr"
+                autocomplete="email"
+                inputmode="email"
+                required
+              />
+            </ion-item>
+            <ion-item>
+              <ion-input
+                v-model="password"
+                type="password"
+                label="Mot de passe"
+                label-placement="stacked"
+                placeholder="8 caractères au moins"
+                autocomplete="current-password"
+                required
+              />
+            </ion-item>
+          </ion-list>
+          <ion-button type="submit" expand="block" :disabled="!validEmail || password.length < 8 || busy">
+            <ion-spinner v-if="busy" slot="start" name="crescent" />
+            Continuer
+          </ion-button>
+        </form>
+
+        <template v-else-if="step === 'email'">
           <form @submit.prevent="sendCode">
             <ion-list inset class="no-margin-x">
               <ion-item>
@@ -91,7 +123,9 @@ import {
 } from '@ionic/vue'
 import { logoGoogle } from 'ionicons/icons'
 import { safeRedirect } from '@/lib/redirect'
-import { isRegistered, sendEmailCode, signInWithGoogle, signInWithPassword, verifyEmailCode } from '@/lib/auth'
+import {
+  isRegistered, sendEmailCode, signInOrSignUpWithPassword, signInWithGoogle, signInWithPassword, verifyEmailCode,
+} from '@/lib/auth'
 
 const route = useRoute()
 const router = useRouter()
@@ -102,10 +136,13 @@ const headline = computed(() => (reason.value === 'publish' ? 'Crée ton compte 
 
 const isDev = import.meta.env.DEV
 const googleEnabled = import.meta.env.VITE_ENABLE_GOOGLE === 'true'
+// Sans envoi d'e-mail (mise en ligne de test) : e-mail et mot de passe au lieu du code
+const passwordMode = import.meta.env.VITE_AUTH_MODE === 'password'
 
 const step = ref<'email' | 'code'>('email')
 const email = ref('')
 const code = ref('')
+const password = ref('')
 const busy = ref(false)
 const validEmail = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.value.trim()))
 
@@ -132,6 +169,7 @@ const sendCode = () =>
   })
 
 const verify = () => run(() => verifyEmailCode(email.value.trim(), code.value.trim()))
+const passwordLogin = () => run(() => signInOrSignUpWithPassword(email.value.trim(), password.value))
 const google = () => run(() => signInWithGoogle(redirect.value))
 const devLogin = (e: string) => run(() => signInWithPassword(e, 'password'))
 

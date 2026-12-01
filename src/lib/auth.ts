@@ -109,6 +109,24 @@ export async function signInWithPassword(email: string, password: string) {
   if (error) throw error
 }
 
+/**
+ * Connexion par mot de passe, sans e-mail envoyé (VITE_AUTH_MODE=password) :
+ * se connecte, ou crée le compte si l'adresse est inconnue.
+ */
+export async function signInOrSignUpWithPassword(email: string, password: string) {
+  await prepareGuestMerge()
+  const { error } = await supabase.auth.signInWithPassword({ email, password })
+  if (!error) return
+  if (error.code !== 'invalid_credentials') throw error
+  const { data, error: signUpError } = await supabase.auth.signUp({ email, password })
+  if (signUpError?.code === 'weak_password') throw new Error('Mot de passe trop court : 8 caractères au moins')
+  // Adresse déjà inscrite : erreur explicite, ou utilisateur sans session selon la configuration
+  if (signUpError?.code === 'user_already_exists' || (!signUpError && !data.session)) {
+    throw new Error('Mot de passe incorrect')
+  }
+  if (signUpError) throw signUpError
+}
+
 export async function signInWithGoogle(redirectPath: string) {
   await prepareGuestMerge()
   const { error } = await supabase.auth.signInWithOAuth({

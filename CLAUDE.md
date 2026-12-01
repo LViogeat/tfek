@@ -36,6 +36,10 @@ api/                                   fonctions Vercel (edge) de l'aperçu du l
   og.ts                                image du billet 1200 × 630 (/og/:slug?v=empreinte), via @vercel/og
   _lib/preview.ts                      logique pure : textes, empreinte, arbre d'éléments Satori, lecture REST
   _fonts/                              JetBrains Mono en .woff (Satori ne lit pas le woff2)
+deploy/                                mise en ligne sur le VPS (docker compose, voir docs/DEPLOIEMENT.md)
+  docker-compose.yml                   Postgres + GoTrue + PostgREST + aperçu + passerelle Caddy, migrations au démarrage
+  Caddyfile / Dockerfile               passerelle (app, /auth/v1, /rest/v1, robots) et images web / preview
+  preview/server.ts                    l'aperçu du lien en Node (même logique que api/)
 supabase/
   migrations/20261121000000_init.sql   TOUT le schéma : tables, RLS, fonctions RPC, droits
   seed.sql                             comptes + events de test (local uniquement)
@@ -156,6 +160,7 @@ Les mêmes vérifications tournent sur GitHub Actions (`.github/workflows/ci.yml
 MVP v0.1 fonctionnel en local, design « billet chic » terminé et fusionné dans `main`, **non déployé**.
 
 - Aperçu riche du lien et réglage « Qui voit les réponses » codés (fonctions Vercel dans `api/`), à vérifier sur téléphone après la mise en ligne.
+- **Mise en ligne choisie : le VPS Hostinger** (à côté de sweet-waters et du SIRH), `deploy/`, sur `tfek.govetia.com`. Connexion des organisateurs par e-mail et mot de passe, sans e-mail envoyé (`VITE_AUTH_MODE=password`) ; Brevo plus tard pour le code.
 - **Prochaine étape : mise en ligne de test** pour essayer l'app sur téléphone. Tout est préparé dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md) (deux options : Claude fait tout par API avec des jetons, ou pas-à-pas manuel ; `vercel.json` déjà en place). Une première tentative a échoué sur un mauvais jeton Supabase, voir le document.
 - Chantiers 2 à 4 de [`docs/SPECS.md`](docs/SPECS.md) faits (dupliquer, relancer les « peut-être », prévenir des changements).
 - Ensuite : les chantiers 5 à 11 de [`docs/SPECS.md`](docs/SPECS.md), dans l'ordre de la [feuille de route](docs/PRODUIT.md#feuille-de-route).
