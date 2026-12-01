@@ -252,13 +252,16 @@ async function emailCode(email) {
 
   // 6. Retour de connexion dans deux onglets en même temps : un seul évènement publié
   //    (après la vérification des erreurs : la seconde insertion renvoie volontairement un 409)
-  const ctx2 = await browser.newContext({ ...devices['iPhone 13'] })
-  const t1 = await ctx2.newPage()
-  await t1.goto(`${BASE}/login`)
-  await button(t1, 'orga@test.fr').click()
-  await t1.waitForURL(`${BASE}/`)
+  //    Deux onglets d'un même contexte partagent le localStorage : le second lit souvent le brouillon
+  //    déjà marqué comme publié et ne tente rien. Pour que les deux publient vraiment le même brouillon
+  //    (cas de la contrainte unique), chaque onglet a son propre contexte, avec la même session.
+  const login = await browser.newContext({ ...devices['iPhone 13'] })
+  const l = await login.newPage()
+  await l.goto(`${BASE}/login`)
+  await button(l, 'orga@test.fr').click()
+  await l.waitForURL(`${BASE}/`)
   const title = `Double onglet ${Date.now()}`
-  await t1.evaluate((title) => {
+  await l.evaluate((title) => {
     const starts = new Date(Date.now() + 7 * 86400e3).toISOString()
     localStorage.setItem('tfek.draftEvent', JSON.stringify({
       title, description: null, starts_at: starts, ends_at: null, location: null, visibility: 'link',
@@ -266,13 +269,19 @@ async function emailCode(email) {
       publishAfterLogin: true, draftId: crypto.randomUUID(),
     }))
   }, title)
-  const t2 = await ctx2.newPage()
+  const storageState = await login.storageState()
+  await login.close()
+  const [t1, t2] = await Promise.all(
+    [0, 1].map(async () => (await browser.newContext({ ...devices['iPhone 13'], storageState })).newPage()),
+  )
   await Promise.all([t1.goto(`${BASE}/new?publish=1`), t2.goto(`${BASE}/new?publish=1`)])
   await Promise.all([t1.waitForURL(/\/e\/\w+\?created=1/), t2.waitForURL(/\/e\/\w+\?created=1/)])
+  check('brouillon : les deux onglets ouvrent le même évènement', new URL(t1.url()).pathname === new URL(t2.url()).pathname)
   await t1.goto(`${BASE}/`)
-  await sleep(1500)
+  await visible(t1, 'ion-content').getByText(title).first().waitFor()
+  await sleep(500)
   const copies = await t1.getByText(title).count()
-  check('brouillon : publié une seule fois depuis deux onglets', copies === 1 && new URL(t1.url()).pathname === '/', `${copies} exemplaire(s)`)
+  check('brouillon : publié une seule fois depuis deux onglets', copies === 1, `${copies} exemplaire(s)`)
   await browser.close()
   console.log(failures ? `\n${failures} échec(s)` : '\nTout est vert. Captures : tests/e2e/shots/')
   process.exit(failures ? 1 : 0)
