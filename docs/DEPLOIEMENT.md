@@ -1,19 +1,131 @@
-# Mise en ligne de test (Supabase cloud + Vercel)
+# Mise en ligne
 
-Objectif : tester tfek sur un vrai téléphone avec un lien stable, partageable. Tout est gratuit.
-
-> ⚠️ **Après cette mise en ligne, ne plus modifier `supabase/migrations/20261121000000_init.sql`.**
+> ⚠️ **Après la première mise en ligne, ne plus modifier `supabase/migrations/20261121000000_init.sql`.**
 > Tout changement de schéma passe par une nouvelle migration (`npx supabase migration new <nom>`).
 
-## État au 21/11/2026
+## Choix retenu (01/12/2026) : le VPS Hostinger, à côté de sweet-waters et du SIRH
 
-- `main` contient le design « billet chic » complet. Rien n'est encore déployé.
-- Une première tentative « Claude fait tout par API » a échoué : le jeton enregistré pour
-  `api.supabase.com` dans l'environnement cloud **Default** était refusé (401 « JWT could not be decoded »).
-  Ce n'était pas un jeton d'accès personnel. **À supprimer ou remplacer** dans les réglages de
-  l'environnement (secrets réseau) avant de réessayer.
-- StackBlitz écarté : pas de base de données (Supabase local demande Docker) et l'aperçu
-  n'est pas ouvrable depuis un autre appareil.
+Tout tourne sur le VPS `194.164.76.215` (1 vCPU, 3,8 Go de RAM), en `docker compose` dans `/opt/tfek`,
+comme le SIRH dans `/opt/sirh`. Pas de Supabase cloud ni de Vercel, aucun jeton à fournir.
+
+| Service | Rôle | RAM mesurée |
+|---|---|---|
+| `db` (`supabase/postgres`) | la base, même image qu'en local | ~80 Mo |
+| `auth` (GoTrue) | sessions, invités anonymes, comptes | ~10 Mo |
+| `rest` (PostgREST) | l'API des tables et des RPC | ~10 Mo |
+| `preview` (Node) | aperçu du lien : `deploy/preview/server.ts`, même logique que `api/` | ~40 Mo |
+| `web` (Caddy) | passerelle : l'app, `/auth/v1`, `/rest/v1`, robots des messageries | ~15 Mo |
+| `migrate` | applique `supabase/migrations` au démarrage, puis s'arrête | — |
+
+Soit **~155 Mo**. Sur le disque, l'image `supabase/postgres` pèse 1,7 Go. Le Caddy de sweet-waters
+(ports 80 et 443) termine le HTTPS et renvoie `tfek.govetia.com` vers la passerelle `tfek-web`.
+L'app appelle Supabase sur sa propre origine (`https://tfek.govetia.com/auth/v1`, `/rest/v1`).
+
+**Connexion sans e-mail** (décision du 01/12/2026) : `AUTH_MODE=password`, les organisateurs se
+connectent avec e-mail et mot de passe (le compte est créé à la première connexion), rien n'est envoyé.
+Pas de « mot de passe oublié » : le réinitialiser à la main (voir plus bas). Plus tard, Brevo (gratuit) :
+remplir `SMTP_*` dans `deploy/.env`, passer `AUTH_MODE=code`, reconstruire `web`.
+
+### 1. Le serveur
+
+```bash
+git clone https://github.com/LViogeat/tfek.git /opt/tfek
+cd /opt/tfek
+cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+docker run --rm -v "$PWD/deploy:/d" node:22-alpine node /d/generer-secrets.mjs >> deploy/.env
+docker network ls | grep sweet-waters      # vérifier RESEAU_PROXY dans deploy/.env
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env logs migrate   # « Base à jour »
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8002/            # 200
+```
+
+La première construction (dépendances npm et build de l'app) prend quelques minutes sur le seul vCPU.
+
+### 2. Le domaine
+
+Enregistrement `A` chez le gestionnaire DNS de `govetia.com` :
+
+| Type | Nom | Valeur | TTL |
+|---|---|---|---|
+| `A` | `tfek` | `194.164.76.215` | 300 |
+
+`dig +short A tfek.govetia.com` doit répondre avant l'étape suivante.
+
+### 3. Le Caddy de sweet-waters
+
+Comme pour le SIRH (voir `docs/02-deploiement.md` du dépôt `sirh-pedagogique-meridien`), le site passe par
+`CADDY_EXTRA_CONFIG`, dans le fichier d'appoint `/opt/sweet-waters/compose.sirh.yaml`. On **ajoute** le bloc
+de tfek à la même variable, sans retirer celui du SIRH :
+
+```yaml
+services:
+  php:
+    environment:
+      CADDY_EXTRA_CONFIG: |
+        sirh-api.govetia.com {
+            reverse_proxy sirh-api:8000
+        }
+        tfek.govetia.com {
+            reverse_proxy tfek-web:80
+        }
+```
+
+Puis recréer le seul conteneur `php` (une trentaine de secondes d'interruption pour sweet-waters) :
+
+```bash
+cd /opt/sweet-waters
+docker compose --env-file .env.prod -f compose.prod.yaml -f compose.sirh.yaml up -d --no-build --no-deps php
+docker exec sweet-waters-backend-php-1 printenv CADDY_EXTRA_CONFIG   # les deux blocs
+```
+
+Le certificat est demandé au premier appel de `https://tfek.govetia.com`.
+
+### 4. Vérifier
+
+```bash
+curl -s https://tfek.govetia.com/auth/v1/health -H "apikey: $(grep ^ANON_KEY /opt/tfek/deploy/.env | cut -d= -f2)"
+curl -s -A "WhatsApp/2.23" https://tfek.govetia.com/e/<slug> | grep og:
+```
+
+Puis les vérifications sur téléphone du chantier 1 de `SPECS.md`.
+
+### Mettre à jour
+
+```bash
+cd /opt/tfek && git pull
+docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+```
+
+Les nouvelles migrations s'appliquent toutes seules (`migrate`, suivi dans `supabase_migrations.schema_migrations`).
+
+### Sauvegarde
+
+Les données sont réelles : une sauvegarde par nuit, gardée 14 jours (`crontab -e` sur le VPS) :
+
+```
+15 3 * * * docker exec tfek-db-1 pg_dump -U postgres -Fc -n public -n auth postgres > /root/tfek-$(date +\%F).dump && find /root -name 'tfek-*.dump' -mtime +14 -delete
+```
+
+### Réinitialiser un mot de passe (mode sans e-mail)
+
+```bash
+docker exec -i tfek-db-1 psql -U postgres -c \
+  "update auth.users set encrypted_password = extensions.crypt('nouveau-mdp', extensions.gen_salt('bf')) where email = 'personne@exemple.fr'"
+```
+
+### Tester ce déploiement ailleurs
+
+N'importe quelle machine avec Docker : `docker network create proxy-test`, `RESEAU_PROXY=proxy-test` et
+`PUBLIC_URL=http://localhost:8002` dans `deploy/.env`, puis la même commande `up`. Derrière un proxy qui
+inspecte le TLS, construire avec `--secret id=ca,src=<certificat du proxy>`.
+
+---
+
+# Autre voie : Supabase cloud + Vercel
+
+Écartée pour l'instant, gardée si le VPS devient trop juste. Une tentative par API avait échoué : le jeton
+enregistré pour `api.supabase.com` dans l'environnement cloud est refusé (401 « JWT could not be decoded »,
+encore vrai le 01/12/2026). Ce n'est pas un jeton d'accès personnel `sbp_…`.
 
 ## Deux façons de faire
 

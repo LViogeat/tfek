@@ -1,0 +1,10 @@
+node_modules
+dist
+dev-dist
+.git
+.env*
+!.env.example
+deploy/.env
+tests/e2e/shots
+supabase/.temp
+supabase/.branches

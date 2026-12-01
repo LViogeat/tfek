@@ -1,0 +1,159 @@
+# tfek sur le VPS : Supabase réduit à l'essentiel (Postgres, GoTrue, PostgREST),
+# l'app et l'aperçu du lien, derrière une passerelle Caddy.
+#
+#   cd /opt/tfek
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/.env up -d --build
+#
+# Rien n'est publié sur un port public : la passerelle rejoint le réseau du Caddy de
+# sweet-waters (qui termine le HTTPS) sous le nom « tfek-web », et ouvre la boucle locale
+# pour le diagnostic. Voir docs/DEPLOIEMENT.md.
+
+name: tfek
+
+x-gotrue-jwt: &jwt
+  GOTRUE_JWT_SECRET: ${JWT_SECRET}
+  GOTRUE_JWT_EXP: 3600
+  GOTRUE_JWT_AUD: authenticated
+  GOTRUE_JWT_DEFAULT_GROUP_NAME: authenticated
+  GOTRUE_JWT_ADMIN_ROLES: service_role
+
+services:
+  db:
+    image: supabase/postgres:17.11.0.006
+    restart: unless-stopped
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "log_min_messages=fatal",
+              "-c", "shared_buffers=96MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_HOST: /var/run/postgresql
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXP: 3600
+    volumes:
+      - donnees:/var/lib/postgresql/data
+      - ./db/roles.sql:/docker-entrypoint-initdb.d/init-scripts/99-roles.sql:ro
+    networks: [interne]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "localhost"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  auth:
+    image: supabase/gotrue:v2.197.0
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      <<: *jwt
+      GOTRUE_API_HOST: 0.0.0.0
+      GOTRUE_API_PORT: 9999
+      API_EXTERNAL_URL: ${PUBLIC_URL}/auth/v1
+      GOTRUE_DB_DRIVER: postgres
+      GOTRUE_DB_DATABASE_URL: postgres://supabase_auth_admin:${POSTGRES_PASSWORD}@db:5432/postgres
+      GOTRUE_DB_MAX_POOL_SIZE: 5
+      GOTRUE_SITE_URL: ${PUBLIC_URL}
+      GOTRUE_URI_ALLOW_LIST: ${PUBLIC_URL}/**
+      GOTRUE_DISABLE_SIGNUP: "false"
+      GOTRUE_EXTERNAL_EMAIL_ENABLED: "true"
+      GOTRUE_EXTERNAL_PHONE_ENABLED: "false"
+      GOTRUE_EXTERNAL_ANONYMOUS_USERS_ENABLED: "true"
+      # Comme en local : pas de confirmation d'adresse
+      GOTRUE_MAILER_AUTOCONFIRM: "true"
+      GOTRUE_PASSWORD_MIN_LENGTH: 8
+      GOTRUE_SECURITY_REFRESH_TOKEN_ROTATION_ENABLED: "true"
+      GOTRUE_SECURITY_REFRESH_TOKEN_REUSE_INTERVAL: 10
+      GOTRUE_RATE_LIMIT_ANONYMOUS_USERS: 30
+      GOTRUE_RATE_LIMIT_VERIFY: 30
+      GOTRUE_RATE_LIMIT_OTP: 30
+      GOTRUE_RATE_LIMIT_EMAIL_SENT: 30
+      # E-mails (mode « code ») : modèles servis par la passerelle, SMTP dans .env
+      GOTRUE_MAILER_OTP_LENGTH: 6
+      GOTRUE_MAILER_OTP_EXP: 3600
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: Ton code de connexion tfek
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: Ton code de connexion tfek
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: http://web/email/magic_link.html
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: http://web/email/confirmation.html
+      GOTRUE_MAILER_URLPATHS_CONFIRMATION: ${PUBLIC_URL}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_INVITE: ${PUBLIC_URL}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_RECOVERY: ${PUBLIC_URL}/auth/v1/verify
+      GOTRUE_MAILER_URLPATHS_EMAIL_CHANGE: ${PUBLIC_URL}/auth/v1/verify
+      GOTRUE_SMTP_HOST: ${SMTP_HOST:-}
+      GOTRUE_SMTP_PORT: ${SMTP_PORT:-587}
+      GOTRUE_SMTP_USER: ${SMTP_USER:-}
+      GOTRUE_SMTP_PASS: ${SMTP_PASS:-}
+      GOTRUE_SMTP_ADMIN_EMAIL: ${SMTP_ADMIN_EMAIL:-}
+      GOTRUE_SMTP_SENDER_NAME: ${SMTP_SENDER_NAME:-tfek}
+    networks: [interne]
+
+  rest:
+    image: postgrest/postgrest:v16.5
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${POSTGRES_PASSWORD}@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_EXTRA_SEARCH_PATH: public,extensions
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_DB_MAX_ROWS: 1000
+      PGRST_DB_POOL: 5
+      PGRST_JWT_SECRET: ${JWT_SECRET}
+      PGRST_DB_USE_LEGACY_GUCS: "false"
+    networks: [interne]
+
+  # Tâche ponctuelle : applique supabase/migrations puis s'arrête
+  migrate:
+    image: supabase/postgres:17.11.0.006
+    depends_on:
+      db: { condition: service_healthy }
+    entrypoint: ["sh", "/migrate.sh"]
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./migrate.sh:/migrate.sh:ro
+      - ../supabase/migrations:/migrations:ro
+    networks: [interne]
+    restart: "no"
+
+  preview:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: preview
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL}
+      # Lecture par la passerelle, avec la clé publique : mêmes droits qu'un visiteur sans session
+      SUPABASE_URL: http://web
+      SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+    networks: [interne]
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: web
+      args:
+        VITE_SUPABASE_URL: ${PUBLIC_URL}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${ANON_KEY}
+        VITE_PUBLIC_URL: ${PUBLIC_URL}
+        VITE_AUTH_MODE: ${AUTH_MODE:-password}
+    restart: unless-stopped
+    depends_on: [auth, rest, preview]
+    ports:
+      - "127.0.0.1:${PORT_LOCAL:-8002}:80"
+    networks:
+      interne:
+      proxy:
+        aliases: [tfek-web]
+
+networks:
+  interne:
+  proxy:
+    external: true
+    name: ${RESEAU_PROXY}
+
+volumes:
+  donnees:
