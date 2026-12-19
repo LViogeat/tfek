@@ -8,9 +8,17 @@ export default defineConfig({
     vue(),
     VitePWA({
       registerType: 'autoUpdate',
+      // Enregistré par src/lib/appUpdate.ts (rechargement à la nouvelle version)
+      injectRegister: false,
       includeAssets: ['favicon.svg'],
       // Les images d'aperçu et les fonctions Vercel ne passent pas par l'app hors ligne
-      workbox: { navigateFallbackDenylist: [/^\/api\//, /^\/og\//] },
+      workbox: {
+        navigateFallbackDenylist: [/^\/api\//, /^\/og\//],
+        // Une nouvelle version prend la main tout de suite, sans attendre que tous les onglets soient fermés
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
+      },
       manifest: {
         name: 'tfek',
         short_name: 'tfek',
@@ -31,5 +39,7 @@ export default defineConfig({
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
+  // Le calcul des tailles gzip ralentit la construction sur le VPS sans rien apporter
+  build: { reportCompressedSize: false },
   server: { port: 5173 },
 })

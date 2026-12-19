@@ -3,6 +3,7 @@ import { IonicVue } from '@ionic/vue'
 import App from './App.vue'
 import router from './router'
 import { initAuth } from './lib/auth'
+import { setupAppUpdate } from './lib/appUpdate'
 
 import '@ionic/vue/css/core.css'
 import '@ionic/vue/css/normalize.css'
@@ -20,5 +21,6 @@ import '@fontsource/jetbrains-mono/800.css'
 import './theme/variables.css'
 
 const app = createApp(App).use(IonicVue, { mode: 'ios' }).use(router)
+setupAppUpdate(router)
 
 Promise.all([initAuth(), router.isReady()]).then(() => app.mount('#app'))
