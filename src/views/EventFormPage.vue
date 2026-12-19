@@ -27,21 +27,21 @@
         <ion-accordion-group class="ion-margin-horizontal">
           <ion-accordion value="advanced">
             <ion-item slot="header">
-              <ion-label>Options de confidentialité</ion-label>
+              <ion-label>Options</ion-label>
             </ion-item>
             <div slot="content">
               <ion-list>
                 <ion-item>
-                  <ion-select v-model="form.visibility" label="Qui peut voir l’évènement" label-placement="stacked" interface="action-sheet" cancel-text="Annuler">
+                  <ion-select v-model="form.visibility" label="Qui voit l’évènement" label-placement="stacked" interface="action-sheet" cancel-text="Annuler">
                     <ion-select-option value="link">Ceux qui ont le lien</ion-select-option>
                     <ion-select-option value="public" disabled>Tout le monde (bientôt)</ion-select-option>
                   </ion-select>
                 </ion-item>
                 <ion-item>
-                  <ion-select v-model="responsesVisibility" class="responses-select" label="Qui voit les réponses" label-placement="stacked" interface="action-sheet" cancel-text="Annuler">
-                    <ion-select-option value="all">Tous : nombre et prénoms</ion-select-option>
-                    <ion-select-option value="count">Tous : le nombre seulement</ion-select-option>
-                    <ion-select-option value="me">Toi seul</ion-select-option>
+                  <ion-select v-model="responsesVisibility" class="responses-select" label="Que voient les invités" label-placement="stacked" interface="action-sheet" cancel-text="Annuler">
+                    <ion-select-option value="all">Qui vient et combien</ion-select-option>
+                    <ion-select-option value="count">Combien viennent</ion-select-option>
+                    <ion-select-option value="me">Aucune réponse</ion-select-option>
                   </ion-select>
                 </ion-item>
                 <ion-item lines="none">
@@ -128,7 +128,7 @@ const form = reactive<Omit<EventInput, 'starts_at' | 'ends_at'>>({
   theme: DEFAULT_THEME,
 })
 
-// Trois niveaux pour l'organisateur, stockés dans deux colonnes (la liste implique le nombre)
+// « Que voient les invités » : trois niveaux pour l'organisateur, stockés dans deux colonnes (la liste implique le nombre)
 type ResponsesVisibility = 'all' | 'count' | 'me'
 const responsesVisibility = computed<ResponsesVisibility>({
   get: () => (form.show_guest_list ? 'all' : form.show_counts ? 'count' : 'me'),

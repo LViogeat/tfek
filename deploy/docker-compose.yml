@@ -122,6 +122,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: preview
+    # Transmet l'arrêt à Node : sinon Docker attend 10 s avant de le tuer à chaque mise à jour
+    init: true
     restart: unless-stopped
     environment:
       PUBLIC_URL: ${PUBLIC_URL}

@@ -87,7 +87,7 @@ Tables : `profiles` (créé par trigger pour chaque utilisateur, anonyme compris
 - **Relancer** : « Pas encore répondu » (ou « Ceux qui n'ont pas répondu », message général, quand personne de la liste n'attend) et « Peut-être » ; sans prénoms quand les réponses sont privées. `copy_invitees` refuse le même évènement et une cible annulée.
 - **Publication** : le formulaire envoie toujours un `draftId` (renouvelé après chaque publication, la page restant en cache) : republier après une erreur réseau renvoie l'évènement déjà créé.
 - **Créer un event** : policy `is_registered()` (session non anonyme). Modifier, supprimer ou publier une annonce : organisateur uniquement (`is_event_organizer`).
-- **Visibilité des réponses** : trois niveaux dans le formulaire (« Qui voit les réponses »), stockés dans `show_guest_list` et `show_counts` (contrainte : la liste implique le nombre). Sans `show_counts`, `get_event` renvoie `counts: null` aux invités. Le même réglage s'applique à l'aperçu du lien.
+- **Visibilité des réponses** : trois niveaux dans le formulaire (« Que voient les invités » : qui vient et combien, combien viennent, aucune réponse), stockés dans `show_guest_list` et `show_counts` (contrainte : la liste implique le nombre). Sans `show_counts`, `get_event` renvoie `counts: null` aux invités. Le même réglage s'applique à l'aperçu du lien.
 - **Lecture directe autorisée** : l'organisateur voit ses events et leurs réponses ; un utilisateur voit ses réponses et les events auxquels il a répondu (pour « Invitations »). ⚠️ Un invité peut donc *lire* la ligne d'un event auquel il a répondu : toute requête « réservée à l'organisateur » doit filtrer sur `organizer_id` (voir `getEventForEdit`).
 - **Slugs** : `generate_slug()` sur 10 caractères, alphabet sans ambiguïté, tirage uniforme (rejet des octets biaisés).
 
@@ -159,7 +159,7 @@ Les mêmes vérifications tournent sur GitHub Actions (`.github/workflows/ci.yml
 
 MVP v0.1 fonctionnel en local, design « billet chic » terminé et fusionné dans `main`, **non déployé**.
 
-- Aperçu riche du lien et réglage « Qui voit les réponses » codés (fonctions Vercel dans `api/`), à vérifier sur téléphone après la mise en ligne.
+- Aperçu riche du lien et réglage « Que voient les invités » codés (fonctions Vercel dans `api/`), à vérifier sur téléphone après la mise en ligne.
 - **Mise en ligne choisie : le VPS Hostinger** (à côté de sweet-waters et du SIRH), `deploy/`, sur `tfek.govetia.com`. Connexion des organisateurs par e-mail et mot de passe, sans e-mail envoyé (`VITE_AUTH_MODE=password`) ; Brevo plus tard pour le code.
 - **Prochaine étape : mise en ligne de test** pour essayer l'app sur téléphone. Tout est préparé dans [`docs/DEPLOIEMENT.md`](docs/DEPLOIEMENT.md) (deux options : Claude fait tout par API avec des jetons, ou pas-à-pas manuel ; `vercel.json` déjà en place). Une première tentative a échoué sur un mauvais jeton Supabase, voir le document.
 - Chantiers 2 à 4 de [`docs/SPECS.md`](docs/SPECS.md) faits (dupliquer, relancer les « peut-être », prévenir des changements).
