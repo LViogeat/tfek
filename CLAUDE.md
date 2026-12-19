@@ -63,7 +63,7 @@ src/
   lib/format.ts                        dates en français, prénoms, `changeSummary` (texte des changements), décalage de semaines
   views/                               HomePage, EventPage, EventFormPage, LoginPage, AccountPage, FriendsPage, FriendLinkPage
   theme/variables.css                  thème sombre global, polices, tokens du style billet
-  components/                          EventTicket (+ TfekStamp), RsvpBar (réponse fixée en bas, « C'est toi ? », + Confetti), GuestList (+ « Pas encore répondu »), EventListItem, RsvpBadge
+  components/                          EventTicket (+ TfekStamp), TicketEditor (le billet modifiable de la création), RsvpBar (réponse fixée en bas, « C'est toi ? », + Confetti), GuestList (+ « Pas encore répondu »), EventListItem, RsvpBadge
 tests/
   db.test.ts                           intégration sur la base locale (règles d'accès, fusion, slugs, aperçu)
   preview.test.ts                      unitaires de l'aperçu du lien et du lien partagé

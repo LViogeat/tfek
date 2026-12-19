@@ -11,72 +11,18 @@
 
     <ion-content>
       <form class="page-narrow" @submit.prevent="submit">
-        <ion-list inset>
-          <ion-item>
-            <ion-input
-              v-model="form.title"
-              label="Titre"
-              label-placement="stacked"
-              placeholder="Anniversaire, soirée, rando…"
-              :maxlength="120"
-              required
-              autofocus
-            />
-          </ion-item>
-          <ion-item>
-            <ion-input v-model="startsAt" type="datetime-local" label="Début" label-placement="stacked" required />
-          </ion-item>
-          <ion-item v-if="showEnd">
-            <ion-input v-model="endsAt" type="datetime-local" label="Fin" label-placement="stacked" :min="startsAt" />
-            <ion-button slot="end" fill="clear" color="medium" aria-label="Retirer la fin" @click="removeEnd">
-              <ion-icon slot="icon-only" :icon="closeOutline" />
-            </ion-button>
-          </ion-item>
-          <ion-item v-else button :detail="false" @click="showEnd = true">
-            <ion-label color="primary">+ Ajouter une heure de fin</ion-label>
-          </ion-item>
-          <ion-item>
-            <ion-input
-              v-model="form.location"
-              label="Lieu"
-              label-placement="stacked"
-              placeholder="Adresse ou nom du lieu"
-              :maxlength="300"
-            />
-          </ion-item>
-          <ion-item>
-            <ion-textarea
-              v-model="form.description"
-              label="Description"
-              label-placement="stacked"
-              placeholder="Programme, quoi ramener, infos pratiques…"
-              :auto-grow="true"
-              :rows="3"
-              :maxlength="5000"
-            />
-          </ion-item>
-        </ion-list>
-
-        <fieldset class="themes">
-          <legend class="lbl muted">Couleur du billet</legend>
-          <div class="theme-grid">
-            <button
-              v-for="t in THEMES"
-              :key="t.id"
-              type="button"
-              class="theme"
-              :class="{ selected: form.theme === t.id }"
-              :aria-pressed="form.theme === t.id"
-              :style="{ background: t.bg }"
-              @click="form.theme = t.id"
-            >
-              <span class="theme-band" :style="{ background: t.band, borderColor: t.stamp }">
-                <span class="theme-dot" :style="{ borderColor: t.stamp }" />
-              </span>
-              <span class="theme-name">{{ t.label }}</span>
-            </button>
-          </div>
-        </fieldset>
+        <div class="editor-wrap">
+          <TicketEditor
+            v-model:title="form.title"
+            v-model:location="location"
+            v-model:description="description"
+            v-model:theme="form.theme"
+            v-model:starts-at="startsAt"
+            v-model:ends-at="endsAt"
+            v-model:show-end="showEnd"
+            :slug="slug"
+          />
+        </div>
 
         <ion-accordion-group class="ion-margin-horizontal">
           <ion-accordion value="advanced">
@@ -147,10 +93,10 @@ import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   IonPage, IonHeader, IonToolbar, IonTitle, IonContent, IonButtons, IonBackButton, IonButton,
-  IonList, IonItem, IonInput, IonTextarea, IonLabel, IonIcon, IonToggle, IonSelect, IonSelectOption,
+  IonList, IonItem, IonLabel, IonToggle, IonSelect, IonSelectOption,
   IonAccordion, IonAccordionGroup, IonSpinner, alertController, toastController, onIonViewWillEnter,
 } from '@ionic/vue'
-import { closeOutline } from 'ionicons/icons'
+import TicketEditor from '@/components/TicketEditor.vue'
 import { currentUser, isRegistered, initAuth } from '@/lib/auth'
 import {
   copyInvitees, createEvent, getEventForEdit, getInvitees, postAnnouncement, updateEvent, type EventInput, type EventRow,
@@ -158,7 +104,7 @@ import {
 import { clearDraft, loadDraft, saveDraft } from '@/lib/draft'
 import { changeSummary, isOver, shiftWeeks, toLocalInput, weeksUntilFuture } from '@/lib/format'
 import { setPendingShare } from '@/lib/pendingShare'
-import { DEFAULT_THEME, THEMES, getTheme, themeStyle } from '@/lib/themes'
+import { DEFAULT_THEME, getTheme, themeStyle } from '@/lib/themes'
 
 const props = defineProps<{ slug?: string }>()
 const router = useRouter()
@@ -191,6 +137,9 @@ const responsesVisibility = computed<ResponsesVisibility>({
     form.show_counts = v !== 'me'
   },
 })
+// Lieu et description peuvent être null dans EventInput : le billet travaille sur du texte
+const location = computed({ get: () => form.location ?? '', set: (v: string) => { form.location = v } })
+const description = computed({ get: () => form.description ?? '', set: (v: string) => { form.description = v } })
 const startsAt = ref(defaultStart())
 const endsAt = ref('')
 const showEnd = ref(false)
@@ -220,11 +169,6 @@ function resetForm() {
   form.allow_plus_ones = true
   form.theme = DEFAULT_THEME
   startsAt.value = defaultStart()
-  endsAt.value = ''
-  showEnd.value = false
-}
-
-function removeEnd() {
   endsAt.value = ''
   showEnd.value = false
 }
@@ -440,63 +384,7 @@ onIonViewWillEnter(async () => {
 .duplicate {
   margin-top: 8px;
 }
-.themes {
-  border: 0;
-  margin: 8px 16px 16px;
-  padding: 0;
-  min-width: 0;
-}
-.themes legend {
-  padding: 0;
-  margin-bottom: 10px;
-}
-.theme-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-.theme {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 8px;
-  min-height: 64px;
-  padding: 8px;
-  border-radius: 12px;
-  border: 1px solid var(--tfek-line);
-  color: var(--tfek-text);
-  font: 500 12px/1.2 var(--ion-font-family);
-  text-align: left;
-  cursor: pointer;
-}
-.theme.selected {
-  border-color: var(--t-accent);
-  box-shadow: inset 0 0 0 1px var(--t-accent);
-}
-.theme:focus-visible {
-  outline: 2px solid var(--tfek-text);
-  outline-offset: 2px;
-}
-.theme-band {
-  position: relative;
-  height: 30px;
-  border-radius: 6px;
-  border: 1px solid;
-  background-image: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.035) 0 1px, transparent 1px 7px) !important;
-}
-/* Rappel du tampon */
-.theme-dot {
-  position: absolute;
-  right: 6px;
-  top: 5px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 1px solid;
-}
-.toggle-help {
-  font-size: 0.8rem;
-  margin: 2px 0 0;
+.editor-wrap {
+  padding: 8px 16px 8px;
 }
 </style>

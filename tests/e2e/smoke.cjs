@@ -54,7 +54,7 @@ async function emailCode(email) {
   const settled = (p) =>
     p.waitForFunction(() => document.querySelectorAll('ion-router-outlet > .ion-page:not(.ion-page-hidden)').length === 1)
   const button = (p, text) => p.locator('ion-button', { hasText: text })
-  const titleInput = 'input[placeholder^="Anniversaire"]'
+  const titleInput = 'textarea[placeholder="Nom de l’évènement"]'
 
   // 1. Invité sans compte : se reconnaît dans la liste de l'organisateur (« c'est moi »)
   const g = await newPage()
@@ -98,6 +98,12 @@ async function emailCode(email) {
   await button(o, 'Créer un évènement').click()
   await o.locator(titleInput).fill('Pétanque au parc')
   await o.locator('input[placeholder="Adresse ou nom du lieu"]').fill('Parc de la Tête d’Or')
+  // Le billet se remplit directement : couleur, heure, description en dessous
+  await visible(o, '.swatch[aria-label="Vert anglais"]').click()
+  await visible(o, 'input[type=time]').fill('19:30')
+  await visible(o, 'textarea[aria-label="Description"]').fill('Apporte tes boules.')
+  check('création : le billet montre l’heure choisie', (await visible(o, '.picker .value').nth(1).innerText()) === '19:30')
+  await o.screenshot({ path: `${OUT}/2b-creation-billet.png`, fullPage: true })
   await button(o, 'Publier l’évènement').click()
   await o.getByText('Crée ton compte pour publier').waitFor()
   await button(o, 'orga@test.fr').click()
@@ -187,10 +193,9 @@ async function emailCode(email) {
   // 4d. Changement d'heure : info publiée automatiquement, partage proposé au retour sur la page
   await o.goto(`${BASE}/e/${slug}`)
   await o.locator('ion-router-outlet > .ion-page:not(.ion-page-hidden)').getByRole('link', { name: 'Modifier', exact: true }).click()
-  const startInput = visible(o, 'input[type=datetime-local]').first()
+  const startInput = visible(o, 'input[type=time]').first()
   await startInput.waitFor()
-  const start = await startInput.inputValue()
-  await startInput.fill(start.replace(/T\d\d:\d\d$/, 'T21:30'))
+  await startInput.fill('21:30')
   await button(o, 'Enregistrer').click()
   await o.getByText('Prévenir les invités').waitFor({ timeout: 8000 })
   await sleep(400)
