@@ -86,7 +86,16 @@
                   </button>
                 </span>
               </div>
-              <p class="info-body">{{ a.body }}</p>
+              <dl v-if="a.kind === 'change'" class="change">
+                <template v-for="(row, j) in parseChange(a.body)" :key="j">
+                  <dt v-if="row.label" class="lbl muted">{{ row.label }}</dt>
+                  <dd :class="{ wide: !row.label }">
+                    <span class="change-new">{{ row.value }}</span>
+                    <s v-if="row.before" class="change-old">{{ row.before }}</s>
+                  </dd>
+                </template>
+              </dl>
+              <p v-else class="info-body">{{ a.body }}</p>
             </li>
           </ul>
         </section>
@@ -184,7 +193,7 @@ import {
   addInvitees, deleteAnnouncement, deleteInvitee, getAnnouncements, getEvent, getGuests, getInvitees,
   postAnnouncement, type Announcement, type AnnouncementKind, type EventDetails, type Guest, type Invitee, type RsvpStatus,
 } from '@/lib/events'
-import { formatRelative, ofName, parseNames } from '@/lib/format'
+import { formatRelative, ofName, parseChange, parseNames } from '@/lib/format'
 import { getInvitableFriends, inviteFriends } from '@/lib/friends'
 import { themeStyle } from '@/lib/themes'
 import { announcementText, eventUrl, invitationText, maybeText, reminderText, shareUrl } from '@/lib/share'
@@ -532,6 +541,38 @@ watch([() => currentUser.value?.id, mergedVersion], () => void load())
   color: var(--tfek-muted);
   font-size: 18px;
   cursor: pointer;
+}
+.change {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: baseline;
+  margin: 8px 0 0;
+}
+.change dt {
+  margin: 0;
+}
+.change dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+.change dd.wide {
+  grid-column: span 2;
+}
+.change-new {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.change-old {
+  color: var(--tfek-muted);
+  font-size: 14px;
+  line-height: 1.35;
 }
 .info-body {
   margin: 4px 0 0;

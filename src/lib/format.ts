@@ -164,3 +164,31 @@ export function ofName(name: string | null | undefined): string {
   if (!n || n === DEFAULT_ORGANIZER_NAME) return 'de l’organisateur'
   return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? `d’${n}` : `de ${n}`
 }
+
+export interface ChangeRow {
+  /** « Heure », « Date », « Lieu », « Fin » */
+  label: string
+  value: string
+  before: string | null
+}
+
+const CHANGE_LABELS: [RegExp, string][] = [
+  [/^Nouvelle heure$/, 'Heure'],
+  [/^Nouvelle date$/, 'Date'],
+  [/^Nouveau lieu$/, 'Lieu'],
+  [/^Lieu$/, 'Lieu'],
+  [/^Fin$/, 'Fin'],
+]
+
+/**
+ * Relit le texte d'une info « changement » (voir `changeSummary`, ancien format « au lieu de » compris)
+ * pour l'afficher ligne à ligne : nouvelle valeur, ancienne valeur. Une ligne inconnue garde son texte.
+ */
+export function parseChange(body: string): ChangeRow[] {
+  return body.split('\n').filter((l) => l.trim()).map((line) => {
+    const m = line.match(/^([^:]+?) : (.+?)(?: \((?:avant : |au lieu (?:de |du |d’))(.+)\))?$/)
+    const label = m && CHANGE_LABELS.find(([re]) => re.test(m[1]!.trim()))?.[1]
+    if (!m || !label) return { label: '', value: line, before: null }
+    return { label, value: m[2]!, before: m[3] ?? null }
+  })
+}

@@ -202,7 +202,7 @@ async function emailCode(email) {
   await o.screenshot({ path: `${OUT}/6a-changement-partage.png` })
   await o.locator('ion-action-sheet button', { hasText: 'Annuler' }).click()
   const info = visible(o, '.info.latest')
-  await info.getByText(/Nouvelle heure : 21:30 \(avant : /).waitFor({ timeout: 5000 })
+  await info.locator('.change-new', { hasText: '21:30' }).waitFor({ timeout: 5000 })
   check('changement : info « Nouvelle heure » publiée', (await info.innerText()).includes('CHANGEMENT'))
 
   // 4e. Relancer les « peut-être » : réponses privées sur cet évènement, donc message sans prénoms

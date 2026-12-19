@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeSummary, formatEventDate, ofName, isOver, joinNames, parseNames, shiftWeeks, ticketDate, ticketTime, weeksUntilFuture } from '../src/lib/format'
+import { changeSummary, formatEventDate, ofName, parseChange, isOver, joinNames, parseNames, shiftWeeks, ticketDate, ticketTime, weeksUntilFuture } from '../src/lib/format'
 
 describe('formatEventDate', () => {
   it('met une majuscule à la date de fin quand elle est un autre jour', () => {
@@ -69,6 +69,22 @@ describe('changeSummary', () => {
     expect(changeSummary(base, after)).toBe('Fin : 23:00\nNouveau lieu : Bar du Marché (avant : Chez moi)')
     expect(changeSummary(after, { ...after, ends_at: null, location: null })).toBe('Plus d’heure de fin\nLieu à préciser')
     expect(changeSummary({ ...base, location: null }, base)).toBe('Lieu : Chez moi')
+  })
+})
+
+describe('parseChange', () => {
+  it('sépare nouvelle et ancienne valeur, ancien format compris', () => {
+    expect(parseChange('Nouvelle heure : 21:30 (avant : 20:00)\nNouveau lieu : Bar du coin (avant : Chez moi, Lyon)')).toEqual([
+      { label: 'Heure', value: '21:30', before: '20:00' },
+      { label: 'Lieu', value: 'Bar du coin', before: 'Chez moi, Lyon' },
+    ])
+    expect(parseChange('Nouvelle date : jeudi 31 décembre à 20:00 (au lieu du samedi 26 décembre)')).toEqual([
+      { label: 'Date', value: 'jeudi 31 décembre à 20:00', before: 'samedi 26 décembre' },
+    ])
+    expect(parseChange('Fin : 23:00\nLieu à préciser')).toEqual([
+      { label: 'Fin', value: '23:00', before: null },
+      { label: '', value: 'Lieu à préciser', before: null },
+    ])
   })
 })
 
