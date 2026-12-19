@@ -27,7 +27,7 @@
         <div class="lbl key">Lieu</div>
         <div class="value text">{{ event.location }}</div>
       </div>
-      <div class="wide">
+      <div v-if="event.organizer_name !== DEFAULT_ORGANIZER_NAME" class="wide">
         <div class="lbl key">Organisé par</div>
         <div class="value text">{{ event.organizer_name }}</div>
       </div>
@@ -54,7 +54,7 @@ import { IonIcon } from '@ionic/vue'
 import TfekStamp from './TfekStamp.vue'
 import { calendarOutline, mapOutline } from 'ionicons/icons'
 import type { EventDetails } from '@/lib/events'
-import { formatEventDate, mapsUrl, ticketDate, ticketTime } from '@/lib/format'
+import { DEFAULT_ORGANIZER_NAME, formatEventDate, mapsUrl, ticketDate, ticketTime } from '@/lib/format'
 
 const props = defineProps<{ event: EventDetails }>()
 const emit = defineEmits<{ calendar: [] }>()

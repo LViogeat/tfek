@@ -109,8 +109,8 @@ async function emailCode(email) {
   await button(o, 'orga@test.fr').click()
   await o.waitForURL(/\/e\/\w+\?created=1/, { timeout: 10000 })
   check('organisateur : publication après connexion', true, o.url())
-  await o.getByPlaceholder('Changement d’heure, code de la porte, quoi ramener…').fill('RDV près du kiosque 🎯')
-  await button(o, 'Publier et partager').click()
+  await o.getByPlaceholder('Nouvelle info pour les invités').fill('RDV près du kiosque 🎯')
+  await visible(o, 'ion-button.compose-send').click()
   await o.getByText('Prévenir les invités').waitFor()
   check('organisateur : annonce + feuille de partage', true)
   await sleep(400)
@@ -201,8 +201,8 @@ async function emailCode(email) {
   await sleep(400)
   await o.screenshot({ path: `${OUT}/6a-changement-partage.png` })
   await o.locator('ion-action-sheet button', { hasText: 'Annuler' }).click()
-  const info = visible(o, '.announce')
-  await info.getByText(/Nouvelle heure : .* à 21:30 \(au lieu de/).waitFor({ timeout: 5000 })
+  const info = visible(o, '.info.latest')
+  await info.locator('.change-new', { hasText: '21:30' }).waitFor({ timeout: 5000 })
   check('changement : info « Nouvelle heure » publiée', (await info.innerText()).includes('CHANGEMENT'))
 
   // 4e. Relancer les « peut-être » : réponses privées sur cet évènement, donc message sans prénoms

@@ -44,67 +44,64 @@
           <EventTicket :event="event" @calendar="addToCalendar" />
         </div>
 
-        <!-- Dernière annonce mise en avant -->
-        <div v-if="announcements.length" class="announce">
-          <div class="lbl announce-head">
-            <span v-if="KIND_LABELS[announcements[0]!.kind]" class="kind-tag">{{ KIND_LABELS[announcements[0]!.kind] }}</span>
-            Info de {{ event.organizer_name }} · {{ formatRelative(announcements[0]!.created_at) }}
-          </div>
-          <p>{{ announcements[0]!.body }}</p>
-        </div>
-
         <template v-if="event.description">
-          <h2 class="section-title">Le mot de {{ event.organizer_name }}</h2>
+          <h2 class="section-title">Le mot {{ ofName(event.organizer_name) }}</h2>
           <p class="description">{{ event.description }}</p>
         </template>
 
-        <!-- Organisateur : outils -->
-        <template v-if="event.is_organizer">
-          <h2 class="section-title">Publier une info</h2>
-          <div class="compose">
+        <!-- Infos de l'organisateur : une seule liste, la plus récente en avant -->
+        <section v-if="announcements.length || event.is_organizer" class="infos">
+          <h2 class="section-title">Infos</h2>
+          <div v-if="event.is_organizer" class="compose">
             <ion-textarea
               v-model="newAnnouncement"
-              placeholder="Changement d’heure, code de la porte, quoi ramener…"
+              class="compose-input"
+              placeholder="Nouvelle info pour les invités"
+              aria-label="Nouvelle info"
               :auto-grow="true"
-              :rows="2"
+              :rows="1"
               :maxlength="2000"
             />
             <ion-button
-              expand="block"
+              class="compose-send"
+              shape="round"
+              aria-label="Publier et partager"
               :disabled="!newAnnouncement.trim() || posting"
               @click="publishAnnouncement"
             >
-              <ion-icon slot="start" :icon="megaphoneOutline" />
-              Publier et partager
+              <ion-icon slot="icon-only" :icon="megaphoneOutline" />
             </ion-button>
           </div>
-        </template>
-
-        <template v-if="announcements.length > 1 || (event.is_organizer && announcements.length)">
-          <h2 class="section-title">Toutes les infos</h2>
-          <ul class="all-infos">
-            <li v-for="a in announcements" :key="a.id">
-              <div class="info-text">
-                <div class="lbl muted">
-                  <span v-if="KIND_LABELS[a.kind]" class="kind-tag">{{ KIND_LABELS[a.kind] }}</span>
-                  {{ formatRelative(a.created_at) }}
-                </div>
-                <div class="announce-body">{{ a.body }}</div>
+          <ul class="info-list">
+            <li v-for="(a, i) in announcements" :key="a.id" class="info" :class="{ latest: i === 0 }">
+              <div class="info-head lbl">
+                <span v-if="KIND_LABELS[a.kind]" class="info-kind">{{ KIND_LABELS[a.kind] }} ·</span>
+                <span class="muted">{{ formatRelative(a.created_at) }}</span>
+                <span v-if="event.is_organizer" class="info-actions">
+                  <button type="button" aria-label="Partager l’info" @click="shareAnnouncement(a.body)">
+                    <ion-icon :icon="shareOutline" aria-hidden="true" />
+                  </button>
+                  <button type="button" aria-label="Supprimer l’info" @click="removeAnnouncement(a.id)">
+                    <ion-icon :icon="trashOutline" aria-hidden="true" />
+                  </button>
+                </span>
               </div>
-              <template v-if="event.is_organizer">
-                <ion-button fill="clear" color="dark" aria-label="Partager l’info" @click="shareAnnouncement(a.body)">
-                  <ion-icon slot="icon-only" :icon="shareOutline" />
-                </ion-button>
-                <ion-button fill="clear" color="medium" aria-label="Supprimer" @click="removeAnnouncement(a.id)">
-                  <ion-icon slot="icon-only" :icon="trashOutline" />
-                </ion-button>
-              </template>
+              <dl v-if="a.kind === 'change'" class="change">
+                <template v-for="(row, j) in parseChange(a.body)" :key="j">
+                  <dt v-if="row.label" class="lbl muted">{{ row.label }}</dt>
+                  <dd :class="{ wide: !row.label }">
+                    <span class="change-new">{{ row.value }}</span>
+                    <s v-if="row.before" class="change-old">{{ row.before }}</s>
+                  </dd>
+                </template>
+              </dl>
+              <p v-else class="info-body">{{ a.body }}</p>
             </li>
           </ul>
-        </template>
+        </section>
 
         <h2 class="section-title">Qui vient</h2>
-        <p v-if="event.counts" class="counts mono">
+        <p v-if="event.counts && !event.show_guest_list && !event.is_organizer" class="counts mono">
           <strong>{{ event.counts.going }} oui</strong>
           <span v-if="event.counts.maybe" class="muted"> · {{ event.counts.maybe }} peut-être</span>
         </p>
@@ -196,7 +193,7 @@ import {
   addInvitees, deleteAnnouncement, deleteInvitee, getAnnouncements, getEvent, getGuests, getInvitees,
   postAnnouncement, type Announcement, type AnnouncementKind, type EventDetails, type Guest, type Invitee, type RsvpStatus,
 } from '@/lib/events'
-import { formatRelative, parseNames } from '@/lib/format'
+import { formatRelative, ofName, parseChange, parseNames } from '@/lib/format'
 import { getInvitableFriends, inviteFriends } from '@/lib/friends'
 import { themeStyle } from '@/lib/themes'
 import { announcementText, eventUrl, invitationText, maybeText, reminderText, shareUrl } from '@/lib/share'
@@ -461,28 +458,6 @@ watch([() => currentUser.value?.id, mergedVersion], () => void load())
   margin: 0 0 12px;
   line-height: 1.45;
 }
-.announce {
-  margin: 16px 16px 0;
-  border: 1px solid color-mix(in srgb, var(--t-accent) 45%, transparent);
-  border-radius: 14px;
-  padding: 14px 16px;
-}
-.kind-tag {
-  display: inline-block;
-  margin-right: 6px;
-  padding: 1px 5px;
-  border: 1px solid currentColor;
-  border-radius: 4px;
-}
-.announce-head {
-  color: var(--t-accent);
-}
-.announce p {
-  margin: 6px 0 0;
-  white-space: pre-wrap;
-  line-height: 1.45;
-  font-size: 16px;
-}
 .nudge {
   margin-bottom: 12px;
   padding-bottom: 12px;
@@ -504,31 +479,106 @@ watch([() => currentUser.value?.id, mergedVersion], () => void load())
   font-size: 16px;
 }
 .compose {
-  margin: 0 16px;
-  padding: 4px 14px 14px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 4px 6px 4px 14px;
   border-radius: 14px;
   background: var(--tfek-surface);
 }
-.all-infos {
+.compose-input {
+  flex: 1;
+  --padding-top: 10px;
+  --padding-bottom: 10px;
+}
+.compose-send {
+  margin: 0 0 4px;
+  --padding-start: 12px;
+  --padding-end: 12px;
+}
+.info-list {
   list-style: none;
   margin: 0 16px;
   padding: 0;
 }
-.all-infos li {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 10px 0;
+.info {
+  padding: 12px 0;
   border-bottom: 1px solid var(--tfek-line);
 }
-.info-text {
-  flex: 1;
-  min-width: 0;
+.info:last-child {
+  border-bottom: 0;
 }
-.announce-body {
+/* La plus récente, encadrée comme une note posée sur le billet */
+.info.latest {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--t-accent) 45%, transparent);
+  border-radius: 14px;
+}
+.info-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+}
+.info-kind {
+  color: var(--t-accent);
+}
+.info-actions {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+.info-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--tfek-muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+.change {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 16px;
+  row-gap: 10px;
+  align-items: baseline;
+  margin: 8px 0 0;
+}
+.change dt {
+  margin: 0;
+}
+.change dd {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+  row-gap: 2px;
+}
+.change dd.wide {
+  grid-column: span 2;
+}
+.change-new {
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.change-old {
+  color: var(--tfek-muted);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.info-body {
+  margin: 4px 0 0;
   white-space: pre-wrap;
-  margin-top: 4px;
   line-height: 1.45;
+  font-size: 16px;
 }
 .counts {
   margin: -4px 16px 14px;

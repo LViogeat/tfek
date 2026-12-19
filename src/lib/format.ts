@@ -102,10 +102,10 @@ export function changeSummary(before: ChangeFields, after: ChangeFields): string
   const a = new Date(after.starts_at)
   if (a.getTime() !== b.getTime()) {
     if (sameDay(a, b)) {
-      lines.push(`Nouvelle heure : ${dayAndTime(a)} (au lieu de ${timeFmt.format(b)})`)
+      lines.push(`Nouvelle heure : ${timeFmt.format(a)} (avant : ${timeFmt.format(b)})`)
     } else {
       const sameTime = timeFmt.format(a) === timeFmt.format(b)
-      lines.push(`Nouvelle date : ${dayAndTime(a)} (au lieu du ${sameTime ? dateFmt.format(b) : dayAndTime(b)})`)
+      lines.push(`Nouvelle date : ${dayAndTime(a)} (avant : ${sameTime ? dateFmt.format(b) : dayAndTime(b)})`)
     }
   }
 
@@ -124,7 +124,7 @@ export function changeSummary(before: ChangeFields, after: ChangeFields): string
   if (placeAfter !== placeBefore) {
     if (!placeAfter) lines.push('Lieu à préciser')
     else if (!placeBefore) lines.push(`Lieu : ${placeAfter}`)
-    else lines.push(`Nouveau lieu : ${placeAfter} (au lieu de ${placeBefore})`)
+    else lines.push(`Nouveau lieu : ${placeAfter} (avant : ${placeBefore})`)
   }
 
   return lines.length ? lines.join('\n') : null
@@ -153,4 +153,42 @@ export function isOver(e: { starts_at: string; ends_at: string | null }, now = D
   const endOfDay = new Date(e.starts_at)
   endOfDay.setHours(23, 59, 59, 999)
   return endOfDay.getTime() < now
+}
+
+/** Nom mis par défaut par la base quand l'organisateur n'a pas de prénom (`get_event`). */
+export const DEFAULT_ORGANIZER_NAME = 'Organisateur'
+
+/** « de Camille », « d’Alex », « de l’organisateur » (sans prénom). */
+export function ofName(name: string | null | undefined): string {
+  const n = name?.trim()
+  if (!n || n === DEFAULT_ORGANIZER_NAME) return 'de l’organisateur'
+  return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(n) ? `d’${n}` : `de ${n}`
+}
+
+export interface ChangeRow {
+  /** « Heure », « Date », « Lieu », « Fin » */
+  label: string
+  value: string
+  before: string | null
+}
+
+const CHANGE_LABELS: [RegExp, string][] = [
+  [/^Nouvelle heure$/, 'Heure'],
+  [/^Nouvelle date$/, 'Date'],
+  [/^Nouveau lieu$/, 'Lieu'],
+  [/^Lieu$/, 'Lieu'],
+  [/^Fin$/, 'Fin'],
+]
+
+/**
+ * Relit le texte d'une info « changement » (voir `changeSummary`, ancien format « au lieu de » compris)
+ * pour l'afficher ligne à ligne : nouvelle valeur, ancienne valeur. Une ligne inconnue garde son texte.
+ */
+export function parseChange(body: string): ChangeRow[] {
+  return body.split('\n').filter((l) => l.trim()).map((line) => {
+    const m = line.match(/^([^:]+?) : (.+?)(?: \((?:avant : |au lieu (?:de |du |d’))(.+)\))?$/)
+    const label = m && CHANGE_LABELS.find(([re]) => re.test(m[1]!.trim()))?.[1]
+    if (!m || !label) return { label: '', value: line, before: null }
+    return { label, value: m[2]!, before: m[3] ?? null }
+  })
 }
