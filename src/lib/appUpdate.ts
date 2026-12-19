@@ -25,8 +25,10 @@ export function setupAppUpdate(router: Router) {
   if (import.meta.env.DEV || !('serviceWorker' in navigator)) return
 
   const reload = (path = router.currentRoute.value.fullPath) => {
+    // Un seul rechargement à la fois ; s'il n'a pas lieu (navigation annulée), on pourra réessayer
     if (reloading) return
     reloading = true
+    setTimeout(() => (reloading = false), 5000)
     window.location.assign(path)
   }
   const reloadIfSafe = () => {
@@ -61,14 +63,12 @@ export function setupAppUpdate(router: Router) {
     checkForUpdate()
   })
 
-  // Changement de page : bon moment pour passer à la nouvelle version, en chargeant directement la destination.
+  // Changement de page : bon moment pour passer à la nouvelle version (la page d'arrivée est rechargée).
   // Pas en quittant le formulaire : l'info à partager (pendingShare) n'est gardée qu'en mémoire.
-  router.beforeEach((to, from) => {
-    if (reloadPending && from.matched.length && !isForm(from.path)) {
-      reload(to.fullPath)
-      return false
-    }
-    checkForUpdate()
+  router.afterEach((to, from, failure) => {
+    if (failure) return
+    if (reloadPending && from.matched.length && !isForm(from.path)) reload(to.fullPath)
+    else checkForUpdate()
   })
 
   // Une page chargée à la demande appartient à l'ancienne version et n'existe plus sur le serveur

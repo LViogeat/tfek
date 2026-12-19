@@ -44,7 +44,7 @@
           <span class="lbl key">Date</span>
           <span class="picker editable">
             <span class="mono value">{{ dateLabel }}</span>
-            <input v-model="startDate" type="date" aria-label="Date" required @click="openPicker" />
+            <input :value="startDate" type="date" aria-label="Date" @change="setDate" @click="openPicker" />
           </span>
         </label>
         <div class="field">
@@ -52,7 +52,7 @@
             <span class="lbl key">Heure</span>
             <span class="picker editable">
               <span class="mono value">{{ startTime || '--:--' }}</span>
-              <input v-model="startTime" type="time" aria-label="Heure" required @click="openPicker" />
+              <input :value="startTime" type="time" aria-label="Heure" @change="setTime" @click="openPicker" />
             </span>
           </label>
           <button v-if="!showEnd" type="button" class="lbl add-end" @click="addEnd">+ Fin</button>
@@ -63,7 +63,7 @@
           <div class="end-row">
             <label class="picker editable">
               <span class="mono value">{{ endLabel }}</span>
-              <input v-model="endsAt" type="datetime-local" aria-label="Fin" :min="startsAt" @click="openPicker" />
+              <input :value="endsAt" type="datetime-local" aria-label="Fin" :min="startsAt" @change="setEnd" @click="openPicker" />
             </label>
             <button type="button" class="remove-end" aria-label="Retirer la fin" @click="removeEnd">
               <ion-icon :icon="closeOutline" aria-hidden="true" />
@@ -140,19 +140,39 @@ const descriptionEl = ref<HTMLTextAreaElement>()
 // Numéro du billet : connu seulement une fois publié
 const number = computed(() => (props.slug ? props.slug.toUpperCase() : '··········'))
 
-// Les champs natifs ne se vident pas : une valeur effacée garde la précédente
-const startDate = computed({
-  get: () => startsAt.value.slice(0, 10),
-  set: (v: string) => {
-    if (v) startsAt.value = `${v}T${startsAt.value.slice(11, 16) || '20:00'}`
-  },
-})
-const startTime = computed({
-  get: () => startsAt.value.slice(11, 16),
-  set: (v: string) => {
-    if (v) startsAt.value = `${startsAt.value.slice(0, 10)}T${v}`
-  },
-})
+const startDate = computed(() => startsAt.value.slice(0, 10))
+const startTime = computed(() => startsAt.value.slice(11, 16))
+
+function toLocalValue(d: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+}
+
+/** Nouveau début choisi : la fin, s'il y en a une, suit (même durée). */
+function moveStart(next: string) {
+  const before = localDate(startsAt.value)
+  const after = localDate(next)
+  const end = localDate(endsAt.value)
+  startsAt.value = next
+  if (before && after && end) endsAt.value = toLocalValue(new Date(end.getTime() + after.getTime() - before.getTime()))
+}
+
+// Un champ natif vidé (bouton « Réinitialiser » d'iOS, touche Suppr) reprend sa valeur : le billet n'a pas de date vide
+function setDate(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.value) input.value = startDate.value
+  else moveStart(`${input.value}T${startTime.value || '20:00'}`)
+}
+function setTime(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.value) input.value = startTime.value
+  else moveStart(`${startDate.value}T${input.value}`)
+}
+function setEnd(e: Event) {
+  const input = e.target as HTMLInputElement
+  if (!input.value) input.value = endsAt.value
+  else endsAt.value = input.value
+}
 
 function localDate(value: string): Date | null {
   const d = new Date(value)
@@ -183,11 +203,7 @@ function openPicker(e: Event) {
 function addEnd() {
   // Proposée trois heures après le début, le même jour si possible
   const start = localDate(startsAt.value)
-  if (start) {
-    const end = new Date(start.getTime() + 3 * 3600e3)
-    const pad = (n: number) => String(n).padStart(2, '0')
-    endsAt.value = `${end.getFullYear()}-${pad(end.getMonth() + 1)}-${pad(end.getDate())}T${pad(end.getHours())}:${pad(end.getMinutes())}`
-  }
+  if (start) endsAt.value = toLocalValue(new Date(start.getTime() + 3 * 3600e3))
   showEnd.value = true
 }
 
@@ -207,10 +223,18 @@ function fit(el?: HTMLTextAreaElement) {
   el.style.height = 'auto'
   el.style.height = `${el.scrollHeight}px`
 }
-function fitTitle() {
-  // Pas de retour à la ligne dans un titre (collé depuis un message par exemple)
-  if (title.value.includes('\n')) title.value = title.value.replace(/\s*\n\s*/g, ' ')
-  fit(titleEl.value)
+function fitTitle(e: Event) {
+  // Pas de retour à la ligne dans un titre (collé depuis un message par exemple). On lit le champ
+  // lui-même : le modèle n'est mis à jour qu'au rendu suivant du parent
+  const el = e.target as HTMLTextAreaElement
+  if (el.value.includes('\n')) {
+    const at = el.selectionStart
+    const cleaned = el.value.replace(/\s*\n\s*/g, ' ')
+    el.value = cleaned
+    el.setSelectionRange(Math.min(at, cleaned.length), Math.min(at, cleaned.length))
+    title.value = cleaned
+  }
+  fit(el)
 }
 function fitDescription() {
   fit(descriptionEl.value)
