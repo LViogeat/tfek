@@ -120,9 +120,9 @@ async function emailCode(email) {
   const slug = new URL(o.url()).pathname.split('/')[2]
   await o.goto(`${BASE}/e/${slug}/edit`)
   await visible(o, titleInput).waitFor()
-  await visible(o, 'ion-accordion ion-item').filter({ hasText: 'Options de confidentialité' }).click()
+  await visible(o, 'ion-accordion ion-item').filter({ hasText: 'Options' }).click()
   await visible(o, 'ion-select.responses-select').click()
-  await o.locator('ion-action-sheet button', { hasText: 'Toi seul' }).click()
+  await o.locator('ion-action-sheet button', { hasText: 'Aucune réponse' }).click()
   await sleep(300)
   await o.screenshot({ path: `${OUT}/4b-qui-voit-les-reponses.png`, fullPage: true })
   await button(o, 'Enregistrer').click()
