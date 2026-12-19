@@ -100,6 +100,30 @@ curl -s -A "WhatsApp/2.23" https://tfek.govetia.com/e/<slug> | grep og:
 
 Puis les vérifications sur téléphone du chantier 1 de `SPECS.md`.
 
+### Depuis GitHub Actions
+
+Le workflow « Déployer » (`.github/workflows/deployer.yml`, lancement manuel) se connecte au VPS en SSH
+et exécute `deploy/installer-vps.sh` : première installation ou mise à jour de `main`. Les sessions Claude
+dans le cloud ne peuvent pas ouvrir de connexion SSH, GitHub Actions si.
+
+Mise en place, une seule fois, sur le Mac :
+
+```bash
+ssh-keygen -t ed25519 -N "" -C "github-actions-tfek" -f ~/.ssh/tfek_deploy
+cat ~/.ssh/tfek_deploy.pub                       # la clé publique, une ligne « ssh-ed25519 … »
+ssh-keyscan -t ed25519 194.164.76.215            # l'empreinte du serveur (facultatif)
+```
+
+1. Hostinger (hPanel → VPS → Clés SSH) : ajouter le contenu de `tfek_deploy.pub`.
+2. GitHub → dépôt → Settings → Secrets and variables → Actions → New repository secret :
+   - `VPS_HOST` : `194.164.76.215`
+   - `VPS_SSH_KEY` : tout le contenu de `~/.ssh/tfek_deploy` (la clé privée, lignes `BEGIN` et `END` comprises)
+   - `VPS_KNOWN_HOSTS` (facultatif) : la ligne renvoyée par `ssh-keyscan`
+3. Actions → Déployer → Run workflow.
+
+La clé privée ne va que dans le secret GitHub : ni dans le chat, ni dans le dépôt. Pour couper l'accès,
+retirer la clé chez Hostinger (ou de `/root/.ssh/authorized_keys`).
+
 ### Mettre à jour
 
 ```bash

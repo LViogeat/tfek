@@ -1,0 +1,53 @@
+# Mise en ligne sur le VPS Hostinger (tfek.govetia.com), lancée à la main depuis l'onglet Actions.
+# Se connecte en SSH et exécute deploy/installer-vps.sh (idempotent : installe ou met à jour `main`).
+# Secrets du dépôt : VPS_HOST (adresse du VPS), VPS_SSH_KEY (clé privée dédiée),
+# VPS_KNOWN_HOSTS (facultatif, empreinte du serveur ; sinon lue au premier contact).
+# Voir docs/DEPLOIEMENT.md, « Depuis GitHub Actions ».
+name: Déployer
+
+on:
+  workflow_dispatch:
+
+# Jamais deux mises en ligne en même temps sur le VPS
+concurrency:
+  group: deployer-vps
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deployer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Clé SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          [ -n "$VPS_HOST" ] && [ -n "$VPS_SSH_KEY" ] || { echo "Secrets VPS_HOST et VPS_SSH_KEY manquants" >&2; exit 1; }
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          if [ -n "$VPS_KNOWN_HOSTS" ]; then
+            printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          else
+            ssh-keyscan -T 15 -t ed25519 "$VPS_HOST" > ~/.ssh/known_hosts
+          fi
+          ssh-keygen -lf ~/.ssh/known_hosts
+
+      - name: Installer ou mettre à jour
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+        run: |
+          # Le script est copié puis lancé sans entrée standard (docker ou git ne doivent pas la lire)
+          ssh -o BatchMode=yes -o ServerAliveInterval=30 "root@$VPS_HOST" \
+            'f=$(mktemp) && cat > "$f" && bash "$f" < /dev/null; r=$?; rm -f "$f"; exit $r' < deploy/installer-vps.sh
+
+      - name: Nettoyage
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
