@@ -375,7 +375,8 @@ describe('choisir qui vient', () => {
     const b = await guest()
     expect((await b.rpc('rsvp', { p_slug: ev!.slug, p_status: 'maybe', p_display_name: '', p_invitee_id: seen[0]!.id })).error).toBeNull()
     const all = (await orga.rpc('get_event_invitees', { p_slug: ev!.slug })).data!
-    expect(all.map((i) => [i.display_name, i.status])).toEqual([['Alex', 'going'], ['Alex', 'maybe'], ['Inès', null]])
+    // Les deux Alex sont créés au même instant : leur ordre entre eux n'est pas fixé
+    expect(all.map((i) => `${i.display_name} ${i.status}`).sort()).toEqual(['Alex going', 'Alex maybe', 'Inès null'])
     // Un troisième Alex : plus de prénom libre, liste publique → refusé
     const c = await guest()
     expect((await c.rpc('rsvp', { p_slug: ev!.slug, p_status: 'going', p_display_name: '', p_invitee_id: seen[0]!.id })).error?.message).toBe('Ce prénom a déjà répondu')
