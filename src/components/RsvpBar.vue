@@ -63,16 +63,21 @@
             </div>
           </template>
 
-          <ion-item v-if="!invitees.length || picked === OTHER" lines="full" class="field">
+          <!-- Prénom obligatoire : un vrai champ encadré, mis en avant tant qu'il est vide -->
+          <div v-if="!invitees.length || picked === OTHER" class="name-field">
+            <span id="rsvp-name" class="lbl muted name-label">Ton prénom · <span class="required">obligatoire</span></span>
             <ion-input
               v-model="name"
-              label="Ton prénom"
-              label-placement="stacked"
+              class="name-input"
+              :class="{ empty: !name.trim() }"
+              aria-labelledby="rsvp-name"
+              aria-required="true"
               :maxlength="60"
               autocomplete="given-name"
+              autocapitalize="words"
               @keyup.enter="submit"
             />
-          </ion-item>
+          </div>
 
           <ion-item v-if="status !== 'declined' && allowPlusOnes" lines="none" class="field">
             <ion-label>Accompagnants</ion-label>
@@ -300,6 +305,28 @@ async function submit() {
 .name-chip:focus-visible {
   outline: 2px solid var(--tfek-text);
   outline-offset: 2px;
+}
+.name-field {
+  margin: 14px 0 4px;
+}
+.name-label {
+  display: block;
+  margin-bottom: 6px;
+}
+.required {
+  color: var(--t-accent);
+}
+.name-input {
+  --padding-start: 14px;
+  --padding-end: 14px;
+  min-height: 48px;
+  border: 1px solid var(--tfek-line);
+  border-radius: 12px;
+  background: var(--tfek-surface);
+  font-size: 16px;
+}
+.name-input.empty {
+  border-color: color-mix(in srgb, var(--t-accent) 60%, transparent);
 }
 .field {
   --padding-start: 0;
