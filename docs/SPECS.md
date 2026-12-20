@@ -13,6 +13,7 @@ hors périmètre. Les libellés entre guillemets sont ceux de l'interface : ils 
 | 2 | [Dupliquer un évènement](#2-dupliquer-un-évènement) — **fait** | S | — |
 | 3 | [Relancer les « peut-être »](#3-relancer-les--peut-être-) — **fait** | S | — |
 | 4 | [Prévenir quand l'heure ou le lieu change](#4-prévenir-quand-lheure-ou-le-lieu-change) — **fait** | S | — |
+| 4 bis | [Choisir qui vient](#4-bis-choisir-qui-vient) — **fait** | M | — |
 | 5 | [Socle RGPD](#5-socle-rgpd) | M | 1 |
 | 6 | [Co-organisateurs](#6-co-organisateurs) | M | — |
 | 7 | [Notifications et rappel la veille](#7-notifications-et-rappel-la-veille) | L | 1, 4 |
@@ -172,6 +173,63 @@ change déjà avec la date (empreinte de l'image).
 
 **Tests** : unitaires de `changeSummary` ; db : `kind` contraint, lecture publique inchangée ; e2e
 « changer l'heure → info visible pour un invité ».
+
+---
+
+## 4 bis. Choisir qui vient
+
+Demandé par le porteur du projet le 20/12/2026 (c'était une « idée en attente » de `PRODUIT.md`).
+
+**Objectif** : l'organisateur garde la main sur qui vient, sans imposer de compte aux invités. On s'appuie
+sur ce qui existe : sa liste de prénoms et le « C'est toi ? ».
+
+**Parcours (organisateur)**
+1. Options du formulaire : « Qui peut répondre » → « Ceux qui ont le lien » (défaut) ou
+   « Ma liste, je valide les autres ».
+2. Dans sa liste, un même prénom peut figurer plusieurs fois (deux Alex) : « Pas encore répondu » affiche
+   « Alex × 2 », avec « + » (un autre Alex) et « − » (en retirer un). Taper un prénom déjà présent ouvre
+   « Alex est déjà dans la liste » avec le bouton « Un autre ».
+3. Avec la validation, une section « À valider » (en tête de « Qui vient ») liste les réponses hors de sa
+   liste : prénom, +1, oui / peut-être / non, boutons « Accepter » et « Refuser ». Les refusées vont dans
+   « Non retenus », où il peut encore les accepter.
+
+**Parcours (invité)**
+- Sans validation : rien ne change.
+- Avec validation : l'invité **tape son prénom** (les prénoms libres ne sont pas proposés, sinon il suffirait
+  d'en choisir un). Un prénom libre de la liste (casse et espaces ignorés) → accepté tout de suite. Sinon sa
+  réponse est enregistrée « En attente de l'organisateur » ; refusée → « Non retenu par l'organisateur ».
+  Toujours sans compte : la réponse reste liée à son téléphone (session anonyme). Accueil : badge
+  « En attente » ou « Non retenu ».
+
+**Données et sécurité** (migration `20261220000000_choisir_qui_vient.sql`)
+- Plus d'index unique sur `(event_id, lower(display_name))` dans `invitees`.
+- `add_invitees` : un prénom répété N fois dans l'appel veut dire N personnes ; la liste est complétée
+  jusqu'à N (un prénom déjà présent n'est pas ajouté une seconde fois, même orthographe que l'existant).
+- `invite_friends` : un homonyme déjà pris donne un second « Alex » (plus de « Alex 2 »).
+- `copy_invitees` : chaque prénom autant de fois qu'il figure, sans dépasser ce que la cible a déjà.
+- `events.require_approval boolean`, `rsvps.approval` (`approved` | `pending` | `refused`, défaut `approved`).
+- `rsvp()` : acceptée si pas de validation, si c'est l'organisateur, ou si la réponse est rattachée à un
+  prénom de la liste ; sinon `pending`. Une décision de l'organisateur ne change plus quand l'invité modifie
+  sa réponse. Choisir un prénom en double déjà pris rattache à l'exemplaire libre.
+- Seules les réponses acceptées comptent : `get_event.counts`, `get_event_guests` (y compris pour
+  l'organisateur), aperçu du lien, suggestions d'amis. `get_event.my_rsvp.approval` pour l'invité.
+- L'organisateur lit les autres directement dans `rsvps` (policy existante) et décide par
+  `set_rsvp_approval(slug, user_id, 'approved' | 'refused')`.
+- `get_event_invitees` côté invité : chaque prénom une seule fois (le sien, sinon un libre) ; avec la
+  validation, seulement le sien.
+- Prénom ajouté après coup ou ami invité qui attendait → accepté. Validation retirée → les réponses en
+  attente sont acceptées (trigger), les refusées le restent. Fusion invité → compte : acceptée si l'une
+  des deux l'était.
+
+**Cas limites**
+- Deux personnes tapent le même prénom alors qu'il n'y a qu'un exemplaire libre : la seconde attend.
+- Réponses privées avec validation : un prénom libre accepté d'office laisse deviner qu'il était libre.
+  Accepté : c'est l'organisateur qui a choisi la liste.
+
+**Tests** : db « choisir qui vient » (deux Alex, validation, décision qui tient, prénom ajouté après coup,
+validation retirée, droits) ; e2e « je valide les autres » (inconnu en attente, accepté par l'organisateur).
+
+**Hors périmètre** : lien personnel par invité, nombre de places et liste d'attente.
 
 ---
 

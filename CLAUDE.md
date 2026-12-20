@@ -41,7 +41,8 @@ deploy/                                mise en ligne sur le VPS (docker compose,
   Caddyfile / Dockerfile               passerelle (app, /auth/v1, /rest/v1, robots) et images web / preview
   preview/server.ts                    l'aperçu du lien en Node (même logique que api/)
 supabase/
-  migrations/20261121000000_init.sql   TOUT le schéma : tables, RLS, fonctions RPC, droits
+  migrations/20261121000000_init.sql   schéma initial : tables, RLS, fonctions RPC, droits (déployé : ne plus le modifier)
+  migrations/20261220…_choisir_qui_vient.sql  prénoms en double, réponses à valider
   seed.sql                             comptes + events de test (local uniquement)
   templates/                           e-mails de connexion FR (code {{ .Token }} + lien)
   config.toml                          anonymes activés, confirmations désactivées, URLs :5173
@@ -79,9 +80,10 @@ Tables : `profiles` (créé par trigger pour chaque utilisateur, anonyme compris
 
 - **Accès par lien** : `events` n'est pas lisible publiquement. La lecture publique passe par des RPC `security definer` qui prennent le slug : `get_event` (détails + compteurs + `my_rsvp` + `is_organizer`), `get_event_guests` (respecte `show_guest_list`, jamais de `user_id` exposé), `get_event_announcements`.
 - **Répondre** : uniquement via la RPC `rsvp(slug, status, display_name, plus_ones, invitee_id)`, qui exige une session (anonyme acceptée) et refuse les events annulés.
-- **Invités attendus** (`invitees`) : prénoms ajoutés par l'organisateur (`add_invitees`, sans doublon, insensible à la casse). En répondant, l'invité dit « c'est moi » (`invitee_id`, ou un prénom tapé identique) : `invitees.user_id` le retient, une personne = un prénom par évènement, un prénom pris ne peut plus l'être par un autre. `get_event_invitees` ne renvoie jamais de réponse aux invités : liste publique → les prénoms libres et le leur ; **réponses privées → tous les prénoms**, sinon un prénom qui disparaît trahirait une réponse (et choisir un prénom pris enregistre la réponse sans rattachement au lieu d'une erreur). L'organisateur les reçoit tous avec leur réponse (`null` = pas encore répondu). Un prénom ajouté après coup est rattaché à celui qui a déjà répondu sous ce prénom, et à la fusion invité → compte le « c'est moi » suit la réponse gardée.
+- **Invités attendus** (`invitees`) : prénoms ajoutés par l'organisateur (`add_invitees` : un prénom déjà présent n'est pas repris, insensible à la casse ; répété N fois dans l'appel, il compte N personnes, deux Alex possibles). En répondant, l'invité dit « c'est moi » (`invitee_id`, ou un prénom tapé identique) : `invitees.user_id` le retient, une personne = un prénom par évènement, un prénom pris ne peut plus l'être par un autre. `get_event_invitees` ne renvoie jamais de réponse aux invités : liste publique → les prénoms libres et le leur ; **réponses privées → tous les prénoms**, sinon un prénom qui disparaît trahirait une réponse (et choisir un prénom pris enregistre la réponse sans rattachement au lieu d'une erreur). L'organisateur les reçoit tous avec leur réponse (`null` = pas encore répondu). Un prénom ajouté après coup est rattaché à celui qui a déjà répondu sous ce prénom, et à la fusion invité → compte le « c'est moi » suit la réponse gardée.
 - **Amis** (`friendships`, comptes inscrits uniquement) : une ligne par paire (index unique sur `least/greatest`), `pending` puis `accepted`. Écritures **uniquement par RPC** : `add_friend_by_code` (ouvrir le lien d'ami de quelqu'un = amis tout de suite, le partager vaut accord ; `profiles.friend_code`), `request_friend` (demande ; des demandes croisées valent acceptation), `accept_friend`, `remove_friend` (retirer, refuser, annuler). Lecture : `list_friends`, `friend_suggestions` (comptes croisés aux mêmes évènements, organisateur ou réponse autre que « non », **seulement là où la liste des invités m'était visible**), `get_friend_link`. Pas de recherche par e-mail.
-- **Inviter des amis** : `invite_friends` crée des `invitees` déjà rattachés à l'ami (ou rattache un prénom libre identique ; homonyme déjà pris → « Alex 2 »). Les amis sans prénom ne sont pas invitables : la page Amis demande le prénom avant de partager le lien. La policy « un invité attendu voit l'évènement » fait apparaître l'évènement dans ses « Invitations » (badge « À répondre ») avant qu'il réponde. `get_invitable_friends` liste les amis pas encore invités ; `get_event_guests` renvoie `is_friend`.
+- **Choisir qui vient** (`events.require_approval`, « Ma liste, je valide les autres ») : `rsvps.approval` vaut `approved`, `pending` ou `refused`. Rattaché à un prénom de la liste (ou organisateur, ou pas de validation) → accepté, sinon en attente. Les invités ne voient alors aucun prénom libre (ils tapent le leur). **Seules les réponses acceptées comptent** (`counts`, `get_event_guests` même pour l'organisateur, aperçu, suggestions). L'organisateur lit les autres dans `rsvps` et décide par `set_rsvp_approval` ; une décision tient quand l'invité modifie sa réponse. Voir le chantier 4 bis de `SPECS.md`.
+- **Inviter des amis** : `invite_friends` crée des `invitees` déjà rattachés à l'ami (ou rattache un prénom libre identique ; homonyme déjà pris → un second « Alex »). Les amis sans prénom ne sont pas invitables : la page Amis demande le prénom avant de partager le lien. La policy « un invité attendu voit l'évènement » fait apparaître l'évènement dans ses « Invitations » (badge « À répondre ») avant qu'il réponde. `get_invitable_friends` liste les amis pas encore invités ; `get_event_guests` renvoie `is_friend`.
 - **Infos** (`announcements.kind`) : `message` (publiée par l'organisateur), `change` (heure, date ou lieu modifiés : publiée automatiquement à l'enregistrement, avec l'ancienne valeur, puis partage proposé via `pendingShare`, valable une minute), `cancel` (annulation). Rien pour un évènement terminé (`isOver` : après sa fin, ou le lendemain sans heure de fin) ; un évènement en cours est prévenu. Une fin décalée avec le début (même durée) n'ajoute pas de ligne.
 - **Dupliquer** : `/new?from=<slug>` pré-remplit le formulaire une semaine plus tard (la prochaine semaine à venir) ; `copy_invitees` reprend la liste (amis rattachés, autres prénoms libres) ; un brouillon en cours n'est pas effacé.
 - **Relancer** : « Pas encore répondu » (ou « Ceux qui n'ont pas répondu », message général, quand personne de la liste n'attend) et « Peut-être » ; sans prénoms quand les réponses sont privées. `copy_invitees` refuse le même évènement et une cible annulée.
@@ -118,7 +120,7 @@ Tables : `profiles` (créé par trigger pour chaque utilisateur, anonyme compris
 - Les erreurs dans les `handler` d'`alertController` sont avalées : mets-y toujours `try/catch` avec un toast.
 - Les attributs `label` d'`ion-input` sont des propriétés, pas des attributs DOM : dans les tests, cible les `placeholder`.
 - Après un changement de schéma : `npm run db:reset` puis `npm run db:types`.
-- **Migrations** : rien n'est encore déployé, donc `…_init.sql` peut encore être modifié directement. **Dès le premier déploiement**, ne plus jamais le toucher : créer une nouvelle migration (`npx supabase migration new <nom>`).
+- **Migrations** : la base est déployée (19/12/2026) : ne plus jamais toucher `…_init.sql`, créer une nouvelle migration (`npx supabase migration new <nom>`). Une fonction dont le type de retour change doit être supprimée (`drop function`) avant d'être recréée.
 
 ## Dev local
 
@@ -146,7 +148,7 @@ Le premier `supabase start` télécharge les images (quelques minutes). Si un `d
 
 ```bash
 npm run typecheck
-npm run db:reset && npm test        # 73 tests, base locale requise
+npm run db:reset && npm test        # 79 tests, base locale requise
 npm run db:reset && npm run e2e     # serveur dev lancé ; captures dans tests/e2e/shots/
 npm run build
 ```

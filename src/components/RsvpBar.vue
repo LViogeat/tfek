@@ -10,6 +10,8 @@
           <span class="lbl muted">Ta réponse</span>
           <span class="answer disp">{{ LABELS[myRsvp.status] }}<span v-if="myRsvp.plus_ones"> +{{ myRsvp.plus_ones }}</span></span>
           <span class="muted small">en tant que {{ myRsvp.display_name }}</span>
+          <span v-if="myRsvp.approval === 'pending'" class="lbl approval">En attente de l’organisateur</span>
+          <span v-else-if="myRsvp.approval === 'refused'" class="lbl approval">Non retenu par l’organisateur</span>
         </div>
         <ion-button fill="outline" size="small" @click="editing = true">Modifier</ion-button>
       </div>
@@ -328,6 +330,10 @@ async function submit() {
 }
 .answer {
   font-size: 1.25rem;
+}
+.approval {
+  margin-top: 4px;
+  color: var(--t-accent);
 }
 .small {
   font-size: 0.8rem;

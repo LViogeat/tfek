@@ -3,6 +3,8 @@ import type { Database } from './database.types'
 import type { ThemeId } from './themes'
 
 export type RsvpStatus = Database['public']['Enums']['rsvp_status']
+/** `pending` : l'organisateur valide les réponses hors de sa liste ; `refused` : réponse non retenue. */
+export type RsvpApproval = Database['public']['Enums']['rsvp_approval']
 export type EventVisibility = Database['public']['Enums']['event_visibility']
 export type EventRow = Database['public']['Tables']['events']['Row']
 
@@ -20,13 +22,21 @@ export interface EventDetails {
   show_guest_list: boolean
   show_counts: boolean
   allow_plus_ones: boolean
+  /** Prénoms de la liste acceptés d'office, les autres réponses attendent l'organisateur */
+  require_approval: boolean
   cancelled_at: string | null
   created_at: string
   organizer_name: string
   is_organizer: boolean
   /** `null` quand l'organisateur garde les réponses pour lui */
   counts: { going: number; maybe: number; declined: number } | null
-  my_rsvp: { status: RsvpStatus; display_name: string; plus_ones: number; invitee_id: string | null } | null
+  my_rsvp: {
+    status: RsvpStatus
+    display_name: string
+    plus_ones: number
+    approval: RsvpApproval
+    invitee_id: string | null
+  } | null
 }
 
 /**
@@ -70,7 +80,17 @@ export interface EventInput {
   show_guest_list: boolean
   show_counts: boolean
   allow_plus_ones: boolean
+  require_approval: boolean
   theme: ThemeId
+}
+
+/** Réponse en attente ou refusée (organisateur : lue directement dans `rsvps`). */
+export interface ReviewedRsvp {
+  user_id: string
+  display_name: string
+  status: RsvpStatus
+  plus_ones: number
+  approval: RsvpApproval
 }
 
 /** Lève une erreur Supabase ; sans erreur, `data` est présent (sauf maybeSingle / RPC nullable). */
@@ -115,9 +135,28 @@ export async function getInvitees(slug: string): Promise<Invitee[]> {
   return check(await supabase.rpc('get_event_invitees', { p_slug: slug })) as Invitee[]
 }
 
-/** Renvoie le nombre de prénoms ajoutés (les doublons sont ignorés). */
+/**
+ * Renvoie le nombre de prénoms ajoutés. Un prénom déjà dans la liste n'est pas repris ; répété N fois,
+ * il compte N personnes (la liste est complétée jusqu'à N).
+ */
 export async function addInvitees(slug: string, names: string[]): Promise<number> {
   return check(await supabase.rpc('add_invitees', { p_slug: slug, p_names: names }))
+}
+
+/** Organisateur : réponses qui attendent sa décision, et celles qu'il a refusées. */
+export async function getReviewedRsvps(eventId: string): Promise<ReviewedRsvp[]> {
+  return check(
+    await supabase
+      .from('rsvps')
+      .select('user_id, display_name, status, plus_ones, approval')
+      .eq('event_id', eventId)
+      .neq('approval', 'approved')
+      .order('created_at'),
+  )
+}
+
+export async function setRsvpApproval(slug: string, userId: string, approval: 'approved' | 'refused') {
+  check(await supabase.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: userId, p_approval: approval }))
 }
 
 export async function deleteInvitee(id: string) {
@@ -169,18 +208,19 @@ export async function listOrganized(userId: string): Promise<EventRow[]> {
 export interface Invitation {
   /** `null` : invité par un ami organisateur, pas encore répondu */
   status: RsvpStatus | null
+  approval: RsvpApproval | null
   event: EventRow
 }
 
 /** Évènements auxquels j'ai répondu, et ceux où un organisateur m'a invité comme ami. */
 export async function listInvitations(userId: string): Promise<Invitation[]> {
   const [answered, invited] = await Promise.all([
-    supabase.from('rsvps').select('status, events(*)').eq('user_id', userId).then(check),
+    supabase.from('rsvps').select('status, approval, events(*)').eq('user_id', userId).then(check),
     supabase.from('invitees').select('events(*)').eq('user_id', userId).then(check),
   ])
   const byEvent = new Map<string, Invitation>()
-  for (const r of invited) if (r.events) byEvent.set(r.events.id, { status: null, event: r.events as EventRow })
-  for (const r of answered) if (r.events) byEvent.set(r.events.id, { status: r.status, event: r.events as EventRow })
+  for (const r of invited) if (r.events) byEvent.set(r.events.id, { status: null, approval: null, event: r.events as EventRow })
+  for (const r of answered) if (r.events) byEvent.set(r.events.id, { status: r.status, approval: r.approval, event: r.events as EventRow })
   return [...byEvent.values()]
     .filter((i) => i.event.organizer_id !== userId)
     .sort((a, b) => a.event.starts_at.localeCompare(b.event.starts_at))

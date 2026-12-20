@@ -8,7 +8,7 @@
       <h2 class="disp" :class="{ cancelled: event.cancelled_at }">{{ event.title }}</h2>
       <p>{{ formatShortDate(event.starts_at) }}<template v-if="event.location"> · {{ event.location }}</template></p>
     </ion-label>
-    <RsvpBadge v-if="status" slot="end" :status="status" />
+    <RsvpBadge v-if="status" slot="end" :status="status" :approval="approval" />
     <ion-badge v-else-if="status === null && !event.cancelled_at && !isPast" slot="end" class="mono to-answer">À répondre</ion-badge>
     <ion-badge v-else-if="event.cancelled_at" slot="end" color="medium">Annulé</ion-badge>
   </ion-item>
@@ -19,10 +19,10 @@ import { computed } from 'vue'
 import { IonItem, IonLabel, IonBadge } from '@ionic/vue'
 import RsvpBadge from './RsvpBadge.vue'
 import { formatShortDate } from '@/lib/format'
-import type { EventRow, RsvpStatus } from '@/lib/events'
+import type { EventRow, RsvpApproval, RsvpStatus } from '@/lib/events'
 import { getTheme } from '@/lib/themes'
 
-const props = defineProps<{ event: EventRow; status?: RsvpStatus | null }>()
+const props = defineProps<{ event: EventRow; status?: RsvpStatus | null; approval?: RsvpApproval | null }>()
 
 const date = computed(() => new Date(props.event.starts_at))
 const day = computed(() => date.value.getDate())

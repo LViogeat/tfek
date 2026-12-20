@@ -5,9 +5,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { IonBadge } from '@ionic/vue'
-import type { RsvpStatus } from '@/lib/events'
+import type { RsvpApproval, RsvpStatus } from '@/lib/events'
 
-const props = defineProps<{ status: RsvpStatus }>()
+const props = defineProps<{ status: RsvpStatus; approval?: RsvpApproval | null }>()
 
 const META: Record<RsvpStatus, { label: string; color: string }> = {
   going: { label: 'Je viens', color: 'success' },
@@ -15,7 +15,13 @@ const META: Record<RsvpStatus, { label: string; color: string }> = {
   declined: { label: 'Absent', color: 'medium' },
 }
 
-const meta = computed(() => META[props.status])
+const APPROVAL: Partial<Record<RsvpApproval, { label: string; color: string }>> = {
+  pending: { label: 'En attente', color: 'medium' },
+  refused: { label: 'Non retenu', color: 'medium' },
+}
+
+// Une réponse en attente ou refusée par l'organisateur l'emporte sur « Je viens »
+const meta = computed(() => (props.approval && APPROVAL[props.approval]) || META[props.status])
 </script>
 
 <style scoped>

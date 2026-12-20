@@ -68,7 +68,7 @@ describe('réponse sans compte', () => {
     expect((await g.rpc('rsvp', { p_slug: SLUG, p_status: 'going', p_display_name: name, p_plus_ones: 2 })).error).toBeNull()
 
     const { data: ev } = await g.rpc('get_event', { p_slug: SLUG })
-    expect((ev as any).my_rsvp).toEqual({ status: 'going', display_name: name, plus_ones: 2, invitee_id: null })
+    expect((ev as any).my_rsvp).toEqual({ status: 'going', display_name: name, plus_ones: 2, approval: 'approved', invitee_id: null })
 
     const { data: guests } = await g.rpc('get_event_guests', { p_slug: SLUG })
     const me = guests!.filter((x) => x.is_me)
@@ -221,13 +221,15 @@ describe('invités attendus', () => {
     return { orga, slug: ev!.slug, added: (await orga.rpc('add_invitees', { p_slug: ev!.slug, p_names: names })) }
   }
 
-  it('l’organisateur ajoute des prénoms, sans doublon', async () => {
-    const { orga, slug, added } = await eventWithInvitees(['Inès', ' inès ', 'Sam', ''])
+  it('l’organisateur ajoute des prénoms : un prénom déjà là n’est pas repris, un prénom répété compte plusieurs personnes', async () => {
+    const { orga, slug, added } = await eventWithInvitees(['Inès', 'Sam', ''])
     expect(added.error).toBeNull()
     expect(added.data).toBe(2)
     expect((await orga.rpc('add_invitees', { p_slug: slug, p_names: ['SAM', 'Jo'] })).data).toBe(1)
+    // Deux Inès : on complète jusqu'à deux
+    expect((await orga.rpc('add_invitees', { p_slug: slug, p_names: ['inès', ' Inès '] })).data).toBe(1)
     const { data } = await orga.rpc('get_event_invitees', { p_slug: slug })
-    expect(data?.map((i) => [i.display_name, i.status])).toEqual([['Inès', null], ['Jo', null], ['Sam', null]])
+    expect(data?.map((i) => [i.display_name, i.status])).toEqual([['Inès', null], ['Inès', null], ['Jo', null], ['Sam', null]])
   })
 
   it('seul l’organisateur ajoute ou retire des prénoms', async () => {
@@ -337,6 +339,118 @@ describe('invités attendus', () => {
     await c.rpc('merge_anonymous_user', { p_token: token! })
     expect((await c.rpc('get_event_invitees', { p_slug: slug })).data?.[0]?.is_me).toBe(true)
     expect((await orga.rpc('get_event_invitees', { p_slug: slug })).data?.[0]?.status).toBe('going')
+  })
+})
+
+describe('choisir qui vient', () => {
+  async function approvalEvent(names: string[], isPrivate = false) {
+    const orga = await user('orga@test.fr')
+    const { data: ev } = await orga
+      .from('events')
+      .insert({
+        title: 'Soirée',
+        starts_at: new Date(Date.now() + 86400e3).toISOString(),
+        require_approval: true,
+        show_guest_list: !isPrivate,
+        show_counts: !isPrivate,
+      })
+      .select()
+      .single()
+    await orga.rpc('add_invitees', { p_slug: ev!.slug, p_names: names })
+    return { orga, ev: ev!, slug: ev!.slug }
+  }
+  const approvalOf = async (c: Awaited<ReturnType<typeof guest>>, slug: string) =>
+    ((await c.rpc('get_event', { p_slug: slug })).data as any).my_rsvp?.approval
+
+  it('deux Alex dans la liste : deux personnes peuvent dire « c’est moi »', async () => {
+    const orga = await user('orga@test.fr')
+    const { data: ev } = await orga.from('events').insert({ title: 'Foot', starts_at: new Date(Date.now() + 86400e3).toISOString() }).select().single()
+    await orga.rpc('add_invitees', { p_slug: ev!.slug, p_names: ['Alex', 'Alex', 'Inès'] })
+    const a = await guest()
+    // Un invité ne voit qu'une fois chaque prénom
+    const seen = (await a.rpc('get_event_invitees', { p_slug: ev!.slug })).data!
+    expect(seen.map((i) => i.display_name)).toEqual(['Alex', 'Inès'])
+    await a.rpc('rsvp', { p_slug: ev!.slug, p_status: 'going', p_display_name: '', p_invitee_id: seen[0]!.id })
+    // Le second Alex choisit le même prénom (même identifiant, vu avant la réponse du premier) : il prend l'autre
+    const b = await guest()
+    expect((await b.rpc('rsvp', { p_slug: ev!.slug, p_status: 'maybe', p_display_name: '', p_invitee_id: seen[0]!.id })).error).toBeNull()
+    const all = (await orga.rpc('get_event_invitees', { p_slug: ev!.slug })).data!
+    expect(all.map((i) => [i.display_name, i.status])).toEqual([['Alex', 'going'], ['Alex', 'maybe'], ['Inès', null]])
+    // Un troisième Alex : plus de prénom libre, liste publique → refusé
+    const c = await guest()
+    expect((await c.rpc('rsvp', { p_slug: ev!.slug, p_status: 'going', p_display_name: '', p_invitee_id: seen[0]!.id })).error?.message).toBe('Ce prénom a déjà répondu')
+  })
+
+  it('je valide les autres : un prénom de la liste est accepté, un inconnu attend', async () => {
+    const { orga, slug } = await approvalEvent(['Inès', 'Alex', 'Alex'])
+    // Les invités ne voient pas les prénoms libres : il suffirait d'en choisir un pour être accepté
+    const ines = await guest()
+    expect((await ines.rpc('get_event_invitees', { p_slug: slug })).data).toEqual([])
+    await ines.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: ' inès ' })
+    expect(await approvalOf(ines, slug)).toBe('approved')
+    expect((await ines.rpc('get_event_invitees', { p_slug: slug })).data?.map((i) => [i.display_name, i.is_me])).toEqual([['Inès', true]])
+
+    const stranger = await guest()
+    await stranger.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Bob', p_plus_ones: 1 })
+    expect(await approvalOf(stranger, slug)).toBe('pending')
+    // Inès pris : un second « Inès » attend aussi
+    const fake = await guest()
+    await fake.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Inès' })
+    expect(await approvalOf(fake, slug)).toBe('pending')
+
+    // Les réponses en attente ne comptent pas et ne sont pas dans la liste, même pour l'organisateur
+    const pub = (await client().rpc('get_event', { p_slug: slug })).data as any
+    expect(pub.counts).toEqual({ going: 1, maybe: 0, declined: 0 })
+    expect((await orga.rpc('get_event_guests', { p_slug: slug })).data?.map((g) => g.display_name)).toEqual(['Inès'])
+    expect((await stranger.rpc('get_event_guests', { p_slug: slug })).data?.map((g) => g.display_name)).toEqual(['Inès'])
+    // L'organisateur les lit directement
+    const { data: waiting } = await orga.from('rsvps').select('user_id, display_name').eq('approval', 'pending').eq('event_id', (pub as any).id)
+    expect(waiting?.map((r) => r.display_name).sort()).toEqual(['Bob', 'Inès'])
+    const bob = waiting!.find((r) => r.display_name === 'Bob')!.user_id
+    const fakeId = waiting!.find((r) => r.display_name === 'Inès')!.user_id
+
+    // Seul l'organisateur décide
+    expect((await stranger.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: bob, p_approval: 'approved' })).error).not.toBeNull()
+    expect((await orga.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: bob, p_approval: 'pending' })).error).not.toBeNull()
+    expect((await orga.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: bob, p_approval: 'approved' })).error).toBeNull()
+    expect((await orga.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: fakeId, p_approval: 'refused' })).error).toBeNull()
+    expect(((await client().rpc('get_event', { p_slug: slug })).data as any).counts).toEqual({ going: 3, maybe: 0, declined: 0 })
+
+    // Modifier sa réponse ne change pas la décision
+    await fake.rpc('rsvp', { p_slug: slug, p_status: 'maybe', p_display_name: 'Alex' })
+    expect(await approvalOf(fake, slug)).toBe('refused')
+    await stranger.rpc('rsvp', { p_slug: slug, p_status: 'maybe', p_display_name: 'Bob' })
+    expect(await approvalOf(stranger, slug)).toBe('approved')
+  })
+
+  it('un prénom ajouté après coup accepte celui qui attendait ; sans validation, les réponses en attente passent', async () => {
+    const { orga, ev, slug } = await approvalEvent([])
+    const sam = await guest()
+    await sam.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Sam' })
+    const jo = await guest()
+    await jo.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Jo' })
+    const kim = await guest()
+    await kim.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Kim' })
+    expect(await approvalOf(sam, slug)).toBe('pending')
+    await orga.rpc('add_invitees', { p_slug: slug, p_names: ['Sam'] })
+    expect(await approvalOf(sam, slug)).toBe('approved')
+
+    const { data: rows } = await orga.from('rsvps').select('user_id, display_name').eq('event_id', ev.id)
+    await orga.rpc('set_rsvp_approval', { p_slug: slug, p_user_id: rows!.find((r) => r.display_name === 'Kim')!.user_id, p_approval: 'refused' })
+    await orga.from('events').update({ require_approval: false }).eq('id', ev.id)
+    expect(await approvalOf(jo, slug)).toBe('approved')
+    expect(await approvalOf(kim, slug)).toBe('refused')
+  })
+
+  it('l’organisateur n’attend jamais, et un invité ne voit pas la décision des autres', async () => {
+    const { orga, slug } = await approvalEvent(['Inès'])
+    await orga.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Camille' })
+    expect(await approvalOf(orga, slug)).toBe('approved')
+    const stranger = await guest()
+    await stranger.rpc('rsvp', { p_slug: slug, p_status: 'going', p_display_name: 'Bob' })
+    expect((await stranger.from('rsvps').select('approval').neq('display_name', 'Bob')).data).toEqual([])
+    expect((await stranger.from('rsvps').update({ approval: 'approved' }).eq('display_name', 'Bob').select()).data ?? []).toEqual([])
+    expect(await approvalOf(stranger, slug)).toBe('pending')
   })
 })
 
@@ -457,14 +571,14 @@ describe('amis', () => {
     // Un autre compte ne peut pas inviter à la place de l'organisateur
     expect((await b.c.rpc('invite_friends', { p_slug: ev!.slug, p_user_ids: [orga.id] })).error).not.toBeNull()
 
-    // Un ami sans prénom n'est pas proposé, un homonyme devient « Paul 2 »
+    // Un ami sans prénom n'est pas proposé, un homonyme est un second « Paul »
     const nameless = await newUser('Paul')
     await nameless.c.from('profiles').update({ display_name: null }).eq('id', nameless.id)
     const homonym = await newUser('Paul')
     for (const f of [nameless, homonym]) await f.c.rpc('add_friend_by_code', { p_code: await codeOf(orga.c, orga.id) })
     expect((await orga.c.rpc('get_invitable_friends', { p_slug: ev!.slug })).data).toEqual([{ user_id: homonym.id, display_name: 'Paul' }])
     expect((await orga.c.rpc('invite_friends', { p_slug: ev!.slug, p_user_ids: [nameless.id, homonym.id] })).data).toBe(1)
-    expect((await orga.c.rpc('get_event_invitees', { p_slug: ev!.slug })).data?.map((i) => i.display_name)).toEqual(['Paul', 'Paul 2'])
+    expect((await orga.c.rpc('get_event_invitees', { p_slug: ev!.slug })).data?.map((i) => i.display_name)).toEqual(['Paul', 'Paul'])
 
     // Paul répond : l'organisateur le voit, marqué comme ami
     await b.c.rpc('rsvp', { p_slug: ev!.slug, p_status: 'going', p_display_name: 'Paul' })

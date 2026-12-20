@@ -44,6 +44,12 @@
                     <ion-select-option value="me">Aucune réponse</ion-select-option>
                   </ion-select>
                 </ion-item>
+                <ion-item>
+                  <ion-select v-model="form.require_approval" class="approval-select" label="Qui peut répondre" label-placement="stacked" interface="action-sheet" cancel-text="Annuler">
+                    <ion-select-option :value="false">Ceux qui ont le lien</ion-select-option>
+                    <ion-select-option :value="true">Ma liste, je valide les autres</ion-select-option>
+                  </ion-select>
+                </ion-item>
                 <ion-item lines="none">
                   <ion-toggle v-model="form.allow_plus_ones">Autoriser les +1</ion-toggle>
                 </ion-item>
@@ -125,6 +131,7 @@ const form = reactive<Omit<EventInput, 'starts_at' | 'ends_at'>>({
   show_guest_list: true,
   show_counts: true,
   allow_plus_ones: true,
+  require_approval: false,
   theme: DEFAULT_THEME,
 })
 
@@ -167,6 +174,7 @@ function resetForm() {
   form.show_guest_list = true
   form.show_counts = true
   form.allow_plus_ones = true
+  form.require_approval = false
   form.theme = DEFAULT_THEME
   startsAt.value = defaultStart()
   endsAt.value = ''
@@ -184,7 +192,13 @@ function toInput(): EventInput {
   }
 }
 
-function fill(e: Omit<EventInput, 'theme' | 'show_counts'> & { theme?: string | null; show_counts?: boolean }) {
+function fill(
+  e: Omit<EventInput, 'theme' | 'show_counts' | 'require_approval'> & {
+    theme?: string | null
+    show_counts?: boolean
+    require_approval?: boolean
+  },
+) {
   form.title = e.title
   form.description = e.description ?? ''
   form.location = e.location ?? ''
@@ -193,6 +207,8 @@ function fill(e: Omit<EventInput, 'theme' | 'show_counts'> & { theme?: string | 
   // Les brouillons enregistrés avant l'ajout du réglage n'ont pas show_counts
   form.show_counts = (e.show_counts ?? true) || e.show_guest_list
   form.allow_plus_ones = e.allow_plus_ones
+  // Brouillons enregistrés avant l'ajout du réglage
+  form.require_approval = e.require_approval ?? false
   form.theme = getTheme(e.theme).id
   startsAt.value = toLocalInput(e.starts_at)
   endsAt.value = e.ends_at ? toLocalInput(e.ends_at) : ''

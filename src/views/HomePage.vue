@@ -55,7 +55,7 @@
           </ion-list>
 
           <ion-list v-else inset>
-            <EventListItem v-for="i in invitations" :key="i.event.id" :event="i.event" :status="i.status" />
+            <EventListItem v-for="i in invitations" :key="i.event.id" :event="i.event" :status="i.status" :approval="i.approval" />
             <p v-if="!loading && invitations.length === 0" class="empty muted ion-padding">
               Aucune invitation
             </p>
@@ -65,7 +65,7 @@
         <template v-else-if="invitations.length">
           <h2 class="section-title">Tes réponses sur cet appareil</h2>
           <ion-list inset>
-            <EventListItem v-for="i in invitations" :key="i.event.id" :event="i.event" :status="i.status" />
+            <EventListItem v-for="i in invitations" :key="i.event.id" :event="i.event" :status="i.status" :approval="i.approval" />
           </ion-list>
           <p class="muted ion-padding-horizontal nudge">
             <ion-icon :icon="informationCircleOutline" />

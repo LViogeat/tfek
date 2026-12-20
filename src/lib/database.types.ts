@@ -45,14 +45,14 @@ isOneToOne: false
                   ]
                 },"events": {
                   Row: {
-                    "allow_plus_ones": boolean,"cancelled_at": string | null,"cover_url": string | null,"created_at": string,"description": string | null,"draft_id": string | null,"ends_at": string | null,"id": string,"location": string | null,"organizer_id": string,"show_counts": boolean,"show_guest_list": boolean,"slug": string,"starts_at": string,"theme": string,"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
+                    "allow_plus_ones": boolean,"cancelled_at": string | null,"cover_url": string | null,"created_at": string,"description": string | null,"draft_id": string | null,"ends_at": string | null,"id": string,"location": string | null,"organizer_id": string,"require_approval": boolean,"show_counts": boolean,"show_guest_list": boolean,"slug": string,"starts_at": string,"theme": string,"title": string,"updated_at": string,"visibility": Database["public"]['Enums']["event_visibility"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "allow_plus_ones"?: boolean,"cancelled_at"?: string | null,"cover_url"?: string | null,"created_at"?: string,"description"?: string | null,"draft_id"?: string | null,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"organizer_id"?: string,"show_counts"?: boolean,"show_guest_list"?: boolean,"slug"?: string,"starts_at": string,"theme"?: string,"title": string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "allow_plus_ones"?: boolean,"cancelled_at"?: string | null,"cover_url"?: string | null,"created_at"?: string,"description"?: string | null,"draft_id"?: string | null,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"organizer_id"?: string,"require_approval"?: boolean,"show_counts"?: boolean,"show_guest_list"?: boolean,"slug"?: string,"starts_at": string,"theme"?: string,"title": string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Update: {
-                    "allow_plus_ones"?: boolean,"cancelled_at"?: string | null,"cover_url"?: string | null,"created_at"?: string,"description"?: string | null,"draft_id"?: string | null,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"organizer_id"?: string,"show_counts"?: boolean,"show_guest_list"?: boolean,"slug"?: string,"starts_at"?: string,"theme"?: string,"title"?: string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
+                    "allow_plus_ones"?: boolean,"cancelled_at"?: string | null,"cover_url"?: string | null,"created_at"?: string,"description"?: string | null,"draft_id"?: string | null,"ends_at"?: string | null,"id"?: string,"location"?: string | null,"organizer_id"?: string,"require_approval"?: boolean,"show_counts"?: boolean,"show_guest_list"?: boolean,"slug"?: string,"starts_at"?: string,"theme"?: string,"title"?: string,"updated_at"?: string,"visibility"?: Database["public"]['Enums']["event_visibility"]
                   }
                   Relationships: [
                     
@@ -121,14 +121,14 @@ isOneToOne: false
                   ]
                 },"rsvps": {
                   Row: {
-                    "created_at": string,"display_name": string,"event_id": string,"plus_ones": number,"status": Database["public"]['Enums']["rsvp_status"],"updated_at": string,"user_id": string
+                    "approval": Database["public"]['Enums']["rsvp_approval"],"created_at": string,"display_name": string,"event_id": string,"plus_ones": number,"status": Database["public"]['Enums']["rsvp_status"],"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"display_name": string,"event_id": string,"plus_ones"?: number,"status": Database["public"]['Enums']["rsvp_status"],"updated_at"?: string,"user_id": string
+                    "approval"?: Database["public"]['Enums']["rsvp_approval"],"created_at"?: string,"display_name": string,"event_id": string,"plus_ones"?: number,"status": Database["public"]['Enums']["rsvp_status"],"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "created_at"?: string,"display_name"?: string,"event_id"?: string,"plus_ones"?: number,"status"?: Database["public"]['Enums']["rsvp_status"],"updated_at"?: string,"user_id"?: string
+                    "approval"?: Database["public"]['Enums']["rsvp_approval"],"created_at"?: string,"display_name"?: string,"event_id"?: string,"plus_ones"?: number,"status"?: Database["public"]['Enums']["rsvp_status"],"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -147,6 +147,9 @@ isOneToOne: false
           Functions: {
             "accept_friend":
 { Args: { "p_user": string }; Returns: boolean
+                           },
+"accept_listed_rsvps":
+{ Args: { "p_event_id": string }; Returns: undefined
                            },
 "add_friend_by_code":
 { Args: { "p_code": string }; Returns: string
@@ -228,10 +231,13 @@ isOneToOne: false
                            },
 "rsvp":
 { Args: { "p_display_name": string,"p_invitee_id"?: string,"p_plus_ones"?: number,"p_slug": string,"p_status": Database["public"]['Enums']["rsvp_status"] }; Returns: undefined
+                           },
+"set_rsvp_approval":
+{ Args: { "p_approval": Database["public"]['Enums']["rsvp_approval"],"p_slug": string,"p_user_id": string }; Returns: undefined
                            }
           }
           Enums: {
-            "event_visibility": "link"|"public","friendship_status": "pending"|"accepted","rsvp_status": "going"|"maybe"|"declined"
+            "event_visibility": "link"|"public","friendship_status": "pending"|"accepted","rsvp_approval": "approved"|"pending"|"refused","rsvp_status": "going"|"maybe"|"declined"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -351,7 +357,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "event_visibility": ["link", "public"],"friendship_status": ["pending", "accepted"],"rsvp_status": ["going", "maybe", "declined"]
+            "event_visibility": ["link", "public"],"friendship_status": ["pending", "accepted"],"rsvp_approval": ["approved", "pending", "refused"],"rsvp_status": ["going", "maybe", "declined"]
           }
         }
 } as const
