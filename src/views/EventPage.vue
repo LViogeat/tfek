@@ -109,7 +109,14 @@
           <p v-if="event.is_organizer && !event.show_guest_list" class="muted small pad">
             {{ event.show_counts ? 'Liste visible par toi seul' : 'Réponses visibles par toi seul' }}
           </p>
-          <GuestList :guests="guests" :pending="event.is_organizer ? pending : []" @remove="removeInvitee" />
+          <GuestList
+            :guests="guests"
+            :pending="event.is_organizer ? pending : []"
+            :reviewed="event.is_organizer ? reviewed : []"
+            @remove="removeInvitee"
+            @more="addOneMore"
+            @review="review"
+          />
         </template>
         <p v-else-if="event.counts" class="muted pad">Liste des invités privée</p>
         <p v-else class="muted pad">Réponses privées</p>
@@ -190,8 +197,9 @@ import RsvpBar from '@/components/RsvpBar.vue'
 import GuestList from '@/components/GuestList.vue'
 import { currentUser, isRegistered, mergedVersion } from '@/lib/auth'
 import {
-  addInvitees, deleteAnnouncement, deleteInvitee, getAnnouncements, getEvent, getGuests, getInvitees,
-  postAnnouncement, type Announcement, type AnnouncementKind, type EventDetails, type Guest, type Invitee, type RsvpStatus,
+  addInvitees, deleteAnnouncement, deleteInvitee, getAnnouncements, getEvent, getGuests, getInvitees, getReviewedRsvps,
+  postAnnouncement, setRsvpApproval, type Announcement, type AnnouncementKind, type EventDetails, type Guest, type Invitee,
+  type ReviewedRsvp, type RsvpStatus,
 } from '@/lib/events'
 import { formatRelative, ofName, parseChange, parseNames } from '@/lib/format'
 import { getInvitableFriends, inviteFriends } from '@/lib/friends'
@@ -211,6 +219,8 @@ const invitees = ref<Invitee[]>([])
 const newInvitees = ref('')
 const adding = ref(false)
 const invitableFriends = ref<{ user_id: string; display_name: string }[]>([])
+// Organisateur : réponses à valider et réponses refusées
+const reviewed = ref<ReviewedRsvp[]>([])
 // Organisateur : prénoms de sa liste sans réponse
 const pending = computed(() => invitees.value.filter((i) => i.status === null))
 const KIND_LABELS: Record<AnnouncementKind, string> = { message: '', change: 'Changement', cancel: 'Annulation' }
@@ -235,20 +245,22 @@ async function load() {
   loading.value = true
   try {
     const e = await getEvent(props.slug)
-    const [g, a, i, f] = e
+    const [g, a, i, f, r] = e
       ? await Promise.all([
           e.show_guest_list || e.is_organizer ? getGuests(props.slug) : Promise.resolve([]),
           getAnnouncements(props.slug),
           getInvitees(props.slug),
           e.is_organizer ? getInvitableFriends(props.slug) : Promise.resolve([]),
+          e.is_organizer ? getReviewedRsvps(e.id) : Promise.resolve([]),
         ])
-      : [[], [], [], []]
+      : [[], [], [], [], []]
     if (seq !== loadSeq) return
     event.value = e
     guests.value = g
     announcements.value = a
     invitees.value = i
     invitableFriends.value = f
+    reviewed.value = r
     // Retour du formulaire après un changement d'heure, de lieu ou une annulation : on fait partager l'info
     const toShare = e?.is_organizer ? takePendingShare(props.slug) : null
     if (toShare) shareAnnouncement(toShare)
@@ -272,7 +284,8 @@ async function toast(message: string, color = 'dark') {
 async function onAnswered(status: RsvpStatus) {
   justAnswered.value = true
   await load()
-  await toast(status === 'declined' ? 'Réponse envoyée. Merci.' : 'Réponse enregistrée.')
+  if (event.value?.my_rsvp?.approval === 'pending') await toast('Réponse envoyée à l’organisateur.')
+  else await toast(status === 'declined' ? 'Réponse envoyée. Merci.' : 'Réponse enregistrée.')
 }
 
 function shareInvitation() {
@@ -368,7 +381,8 @@ async function addNames() {
     const added = await addInvitees(props.slug, names)
     newInvitees.value = ''
     invitees.value = await getInvitees(props.slug)
-    if (added < names.length) await toast(added ? `${added} ajouté${added > 1 ? 's' : ''}, les autres étaient déjà là` : 'Déjà dans la liste')
+    if (added === 0 && names.length === 1) await alreadyListed(names[0]!)
+    else if (added < names.length) await toast(added ? `${added} ajouté${added > 1 ? 's' : ''}, les autres étaient déjà là` : 'Déjà dans la liste')
   } catch (err) {
     await toast((err as Error).message, 'danger')
   } finally {
@@ -376,13 +390,48 @@ async function addNames() {
   }
 }
 
+/** Prénom déjà dans la liste : proposer d'en ajouter un autre (deux Alex). */
+async function alreadyListed(name: string) {
+  const t = await toastController.create({
+    message: `${name} est déjà dans la liste`,
+    duration: 4000,
+    color: 'dark',
+    position: 'top',
+    buttons: [{ text: 'Un autre', handler: () => void addOneMore(name) }],
+  })
+  await t.present()
+}
+
+/** Un prénom de plus, identique (« Alex × 2 ») : la liste est complétée jusqu'au nombre voulu. */
+async function addOneMore(name: string) {
+  if (adding.value) return
+  adding.value = true
+  try {
+    const count = invitees.value.filter((i) => i.display_name.toLowerCase() === name.toLowerCase()).length
+    await addInvitees(props.slug, Array<string>(count + 1).fill(name))
+    invitees.value = await getInvitees(props.slug)
+  } catch (err) {
+    await toast((err as Error).message, 'danger')
+  } finally {
+    adding.value = false
+  }
+}
+
+async function review(r: ReviewedRsvp, approval: 'approved' | 'refused') {
+  try {
+    await setRsvpApproval(props.slug, r.user_id, approval)
+    await load()
+  } catch (err) {
+    await toast((err as Error).message, 'danger')
+  }
+}
+
 async function inviteFriend(friend: { user_id: string; display_name: string }) {
   if (adding.value) return
   adding.value = true
   try {
-    const added = await inviteFriends(props.slug, [friend.user_id])
+    await inviteFriends(props.slug, [friend.user_id])
     ;[invitees.value, invitableFriends.value] = await Promise.all([getInvitees(props.slug), getInvitableFriends(props.slug)])
-    if (!added) await toast(`Un autre ${friend.display_name} est déjà dans la liste`)
   } catch (err) {
     await toast((err as Error).message, 'danger')
   } finally {

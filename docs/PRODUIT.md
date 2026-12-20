@@ -77,4 +77,5 @@ Ensuite, sans ordre fixé :
 - Connexion Google en production.
 - Builds natifs iOS/Android + liens profonds (le lien magique ouvre aujourd'hui la version web ; le code à 6 chiffres marche partout).
 - Suite de la couche sociale : visibilité « mes amis » (un évènement apparaît chez eux sans invitation), « tes amis qui y vont » dans l'aperçu. Toujours réservé aux comptes, **jamais imposé** à celui qui répond par le lien.
-- Idées en attente : validation des participants par l'organisateur, events publics découvrables, events sponsorisés.
+- ~~Validation des participants par l'organisateur~~ (fait : « Choisir qui vient », chantier 4 bis de `SPECS.md`).
+- Idées en attente : events publics découvrables, events sponsorisés.
